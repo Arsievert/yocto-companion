@@ -5,8 +5,8 @@
 ;; ERT tests for the parts that do not need a remote: the parsers, the
 ;; debug-path rewriting, the frame matcher, and the handling of a
 ;; recipe's environment and an image's index.  The fixtures were
-;; captured from a real build (raspberrypi0-2w-64, kernel 6.12, Yocto
-;; "wrynose") and trimmed.
+;; captured from a real build (kernel 6.12, Yocto "wrynose"), trimmed,
+;; and had machine, layer and path names replaced with placeholders.
 ;;
 ;;   emacs --batch -Q -L . -l test/yc-test.el -f ert-run-tests-batch-and-exit
 
@@ -49,17 +49,17 @@
        (delete-directory yc-cache-directory t))))
 
 (defconst yc-test--ksrc
-  "/workdir/builds/bitbake-builds/rpi02w/build/tmp/work-shared/raspberrypi0-2w-64/kernel-source")
+  "/path/to/project/build/tmp/work-shared/example-machine/kernel-source")
 
 (ert-deftest yc-test-parse-variables ()
   (let ((vars (yc--parse-variables (yc-test--fixture "bitbake-e.txt"))))
     (should (equal (cdr (assoc "TARGET_PREFIX" vars)) "aarch64-oe-linux-"))
-    (should (equal (cdr (assoc "MACHINE" vars)) "raspberrypi0-2w-64"))
+    (should (equal (cdr (assoc "MACHINE" vars)) "example-machine"))
     (should (equal (cdr (assoc "ARCH" vars)) "arm64"))   ; "export ARCH=" line
     (should (equal (cdr (assoc "STAGING_KERNEL_DIR" vars)) yc-test--ksrc))
     (should (string-suffix-p "-standard-build" (cdr (assoc "B" vars))))
     ;; Leading whitespace inside the quotes is trimmed.
-    (should (string-prefix-p "broadcom/" (cdr (assoc "KERNEL_DEVICETREE" vars))))))
+    (should (string-prefix-p "vendor/" (cdr (assoc "KERNEL_DEVICETREE" vars))))))
 
 (ert-deftest yc-test-parse-discovery-markers ()
   (let ((data (yc--parse-discovery
@@ -82,7 +82,7 @@
 (ert-deftest yc-test-prefix-maps ()
   (yc-test--with-project
     (let ((maps (yc--prefix-maps "t")))
-      (should (member (cons "/usr/src/debug/linux-raspberrypi/6.12.85+git"
+      (should (member (cons "/usr/src/debug/linux-example/6.12.85+git"
                             yc-test--ksrc)
                       maps))
       (should (member (cons "/usr/src/kernel" yc-test--ksrc) maps))
@@ -111,13 +111,13 @@
                        module))))))
 
 (ert-deftest yc-test-parse-modules ()
-  (let* ((kb "/workdir/builds/bitbake-builds/rpi02w/build/tmp/work/raspberrypi0_2w_64-oe-linux/linux-raspberrypi/6.12.85+git/linux-raspberrypi0_2w_64-standard-build")
+  (let* ((kb "/path/to/project/build/tmp/work/example_machine-oe-linux/linux-example/6.12.85+git/linux-example_machine-standard-build")
          (modules (yc--parse-modules (yc-test--fixture "find-ko.txt") kb))
          (get (lambda (n) (cl-find n modules :test #'equal
                                    :key (lambda (e) (plist-get e :name))))))
     (should (= (length modules) 4))
     (should (eq (plist-get (funcall get "dwc2") :origin) 'in-tree))
-    (should (equal (plist-get (funcall get "dwc2") :recipe) "linux-raspberrypi"))
+    (should (equal (plist-get (funcall get "dwc2") :recipe) "linux-example"))
     ;; The build-tree copy wins over the -dbg package copy.
     (should-not (string-match-p "packages-split"
                                 (plist-get (funcall get "dwc2") :path)))
@@ -144,18 +144,18 @@
 
 (ert-deftest yc-test-parse-aliases ()
   (let ((aliases (yc--parse-aliases (yc-test--fixture "aliases.txt"))))
-    (should (equal (cdr (assoc "of:N*T*Cbrcm,bcm2835-usb" aliases)) "dwc2"))
+    (should (equal (cdr (assoc "of:N*T*Cvendor,example-usb" aliases)) "dwc2"))
     (should (equal (cdr (assoc "i2c:mcp23008" aliases)) "pinctrl_mcp23s08_i2c")))
   (should (equal (yc--parse-modules-alias
                   "# Aliases extracted from modules themselves.\n\
-alias of:N*T*Cbrcm,bcm2835-usb dwc2\nalias usb:v0525pA4A2d*dc*dsc*dp*ic*isc*ip*in* cdc-subset\n")
-                 '(("of:N*T*Cbrcm,bcm2835-usb" . "dwc2")
+alias of:N*T*Cvendor,example-usb dwc2\nalias usb:v0525pA4A2d*dc*dsc*dp*ic*isc*ip*in* cdc-subset\n")
+                 '(("of:N*T*Cvendor,example-usb" . "dwc2")
                    ("usb:v0525pA4A2d*dc*dsc*dp*ic*isc*ip*in*" . "cdc_subset")))))
 
 (ert-deftest yc-test-parse-recipes ()
   (let* ((recipes (yc--parse-recipes (yc-test--fixture "show-recipes.txt")
                                      (yc-test--fixture "show-appends.txt")))
-         (kernel (cdr (assoc "linux-raspberrypi" recipes)))
+         (kernel (cdr (assoc "linux-example" recipes)))
          (v612 (cl-find-if (lambda (v) (string-suffix-p "_6.12.bb" (car v)))
                            kernel)))
     (should (= (length kernel) 3))
@@ -163,7 +163,7 @@ alias of:N*T*Cbrcm,bcm2835-usb dwc2\nalias usb:v0525pA4A2d*dc*dsc*dp*ic*isc*ip*i
     (should (eq v612 (car kernel)))
     (should v612)
     (should (= (length (cdr v612)) 4))
-    (should (string-suffix-p "meta-rauc-raspberrypi/recipes-kernel/linux/linux-raspberrypi_%.bbappend"
+    (should (string-suffix-p "meta-rauc-example-bsp/recipes-kernel/linux/linux-example_%.bbappend"
                              (cadr v612)))
     (should (assoc "busybox" recipes))
     (should-not (cdr (cadr (assoc "busybox" recipes))))))
@@ -481,14 +481,14 @@ nm: warning: ignored
 (ert-deftest yc-test-config-and-compatible-at-point ()
   (with-temp-buffer
     (insert "#if IS_ENABLED(CONFIG_USB_DWC2)\n"
-            "\t{ .compatible = \"brcm,bcm2835-usb\", .data = x },\n"
+            "\t{ .compatible = \"vendor,example-usb\", .data = x },\n"
             "\tpr_info(\"hello, world\");\n")
     (c-mode)
     (goto-char (point-min))
     (search-forward "USB_")
     (should (equal (yc-config-at-point) "CONFIG_USB_DWC2"))
-    (search-forward "bcm2835")
-    (should (equal (yc-compatible-at-point) "brcm,bcm2835-usb"))
+    (search-forward "example-usb")
+    (should (equal (yc-compatible-at-point) "vendor,example-usb"))
     (search-forward "hello")
     (should-not (yc-compatible-at-point))))
 
@@ -664,17 +664,17 @@ nm: warning: ignored
 (ert-deftest yc-test-parse-workdirs ()
   (let ((dirs (yc--parse-workdirs
                "/b/tmp/work/cortexa53-oe-linux/busybox/1.37.0/
-/b/tmp/work/mach-oe-linux/linux-raspberrypi/6.12.85+git/
+/b/tmp/work/mach-oe-linux/linux-example/6.12.85+git/
 /b/tmp/work/aarch64-linux/busybox/1.37.0/
 ls: noise\n")))
-    (should (equal (mapcar #'car dirs) '("busybox" "linux-raspberrypi")))
+    (should (equal (mapcar #'car dirs) '("busybox" "linux-example")))
     (should (equal (cdr (assoc "busybox" dirs))
                    '("/b/tmp/work/cortexa53-oe-linux/busybox/1.37.0"
                      "/b/tmp/work/aarch64-linux/busybox/1.37.0")))))
 
 (ert-deftest yc-test-context-recipe ()
-  (let ((buffer-file-name "/l/meta-x/recipes-kernel/linux/linux-raspberrypi_%.bbappend"))
-    (should (equal (yc-nav--context-recipe) "linux-raspberrypi")))
+  (let ((buffer-file-name "/l/meta-x/recipes-kernel/linux/linux-example_%.bbappend"))
+    (should (equal (yc-nav--context-recipe) "linux-example")))
   (let ((buffer-file-name "/l/meta/recipes-core/busybox/busybox_1.37.0.bb"))
     (should (equal (yc-nav--context-recipe) "busybox")))
   (let ((buffer-file-name "/l/meta-x/recipes-x/hello/hello.bb"))
@@ -801,8 +801,8 @@ ls: noise\n")))
     (let ((yc-menu--project "t")
           (yc-menu--at-point '("config option" . "CONFIG_USB_DWC2")))
       (let ((header (yc-menu--header)))
-        (should (string-match-p "raspberrypi0-2w-64" header))
-        (should (string-match-p "linux-raspberrypi 6\\.12\\.85-v8" header))
+        (should (string-match-p "example-machine" header))
+        (should (string-match-p "linux-example 6\\.12\\.85-v8" header))
         (should (string-match-p "At point: config option CONFIG_USB_DWC2"
                                 header)))
       ;; Tools: nothing was found by the fixture's discovery.
@@ -851,7 +851,7 @@ ls: noise\n")))
 
 ;;;; Recipes as bitbake sees them
 
-(defconst yc-test--layers "/workdir/builds/bitbake-builds/rpi02w/layers")
+(defconst yc-test--layers "/path/to/project/layers")
 
 (defmacro yc-test--with-env (&rest body)
   "Run BODY with `buffer' bound to the environment in the fixture."
@@ -890,7 +890,7 @@ Summary: There was 1 ERROR message\n" "nope")
     (should (string-prefix-p "https://ftp.openbsd.org/"
                              (yc-recipe--get buffer "SRC_URI")))
     (should-not (yc-recipe--get buffer "NO_SUCH_VARIABLE"))
-    (should (member "rpi" (yc-recipe--overrides buffer)))
+    (should (member "example-soc" (yc-recipe--overrides buffer)))
     (should (member "pn-openssh" (yc-recipe--overrides buffer)))))
 
 (ert-deftest yc-test-env-multi-line-value ()
@@ -928,8 +928,8 @@ Summary: There was 1 ERROR message\n" "nope")
     (let ((ops (plist-get (yc-recipe--history buffer "DEFAULT_TEST_SUITES")
                           :ops)))
       (should (equal (mapcar (lambda (o) (plist-get o :op)) ops)
-                     '(":remove[rpi]" ":append[rpi]" ":append[rpi]"
-                       ":remove[rpi]" "override[pn-meta-oe-ptest-image]:set")))
+                     '(":remove[example-soc]" ":append[example-soc]" ":append[example-soc]"
+                       ":remove[example-soc]" "override[pn-meta-oe-ptest-image]:set")))
       (should (equal (plist-get (car ops) :value) "parselogs")))
     ;; bitbake's own bookkeeping has a function name after the location.
     (let ((rename (car (last (plist-get
@@ -942,9 +942,9 @@ Summary: There was 1 ERROR message\n" "nope")
     (should-not (yc-recipe--history buffer "NO_SUCH_VARIABLE"))))
 
 (ert-deftest yc-test-override-note ()
-  (let ((overrides '("linux" "rpi" "pn-openssh"))
+  (let ((overrides '("linux" "example-soc" "pn-openssh"))
         (packages '("openssh" "openssh-sshd")))
-    (should-not (yc-recipe--override-note "rpi" overrides packages))
+    (should-not (yc-recipe--override-note "example-soc" overrides packages))
     (should (equal (yc-recipe--override-note "openssh-sshd" overrides packages)
                    "package-specific"))
     (should (string-prefix-p "NOT ACTIVE"
@@ -995,7 +995,7 @@ classes-recipe/systemd.bbclass")
                                 (concat "\\" m)))
                   regexp t t))
     (dolist (line '("do_install() {" "do_install () {"
-                    "do_install:append() {" "do_install:append:rpi () {"
+                    "do_install:append() {" "do_install:append:example-soc () {"
                     "fakeroot do_install:prepend() {" "python do_install() {"
                     "autotools_do_install() {" "do_install[dirs] = \"${B}\""
                     "addtask install after do_compile"
@@ -1013,8 +1013,8 @@ classes-recipe/systemd.bbclass")
                  '("definition")))
   (should (equal (yc-recipe--piece "do_install:append() {" "do_install")
                  '("append")))
-  (should (equal (yc-recipe--piece "do_install:append:rpi () {" "do_install")
-                 '("append" "rpi")))
+  (should (equal (yc-recipe--piece "do_install:append:example-soc () {" "do_install")
+                 '("append" "example-soc")))
   (should (equal (yc-recipe--piece "do_install:class-native() {" "do_install")
                  '("override" "class-native")))
   (should (equal (yc-recipe--piece "fakeroot python do_install:prepend() {"
@@ -1081,9 +1081,9 @@ sshd_config\t/l/core/openssh/sshd_config\n")
   (let ((layers (yc--parse-layers
                  (yc-test--fixture "show-layers.txt")
                  (concat yc-test--layers "/meta-ssh-hardening \
-/workdir/meta-ssh-hardening\n"
-                         yc-test--layers "/meta-raspberrypi "
-                         yc-test--layers "/meta-raspberrypi\n"))))
+/path/to/real/meta-ssh-hardening\n"
+                         yc-test--layers "/meta-example-bsp "
+                         yc-test--layers "/meta-example-bsp\n"))))
     (should (= (length layers) 4))
     (should (equal (car layers)
                    (list "core"
@@ -1091,8 +1091,8 @@ sshd_config\t/l/core/openssh/sshd_config\n")
                          5 nil)))
     ;; A layer that is a symlink is known by its real path too.
     (should (equal (nth 3 (assoc "meta-ssh-hardening" layers))
-                   "/workdir/meta-ssh-hardening"))
-    (should-not (nth 3 (assoc "raspberrypi" layers)))))
+                   "/path/to/real/meta-ssh-hardening"))
+    (should-not (nth 3 (assoc "example-bsp" layers)))))
 
 (ert-deftest yc-test-layer-outside-the-build ()
   "A layer listed relative to TOPDIR owns the files Emacs visits in it."
@@ -1152,9 +1152,9 @@ sshd_config\t/l/core/openssh/sshd_config\n")
 (ert-deftest yc-test-parse-overlayed ()
   (should (equal (yc--parse-overlayed
                   "Loading cache...done.\n=== Overlayed recipes ===\n\
-update-bundle:\n  meta-rauc-update     1.0\n  meta-rauc-raspberrypi 1.0\n")
+update-bundle:\n  meta-rauc-update     1.0\n  meta-rauc-example-bsp 1.0\n")
                  '(("update-bundle" ("meta-rauc-update" "1.0")
-                    ("meta-rauc-raspberrypi" "1.0")))))
+                    ("meta-rauc-example-bsp" "1.0")))))
   (should-not (yc--parse-overlayed "=== Overlayed recipes ===\n")))
 
 (ert-deftest yc-test-layer-of ()
@@ -1163,10 +1163,10 @@ update-bundle:\n  meta-rauc-update     1.0\n  meta-rauc-raspberrypi 1.0\n")
                    (yc--parse-layers
                     (yc-test--fixture "show-layers.txt")
                     (concat yc-test--layers "/meta-ssh-hardening \
-/workdir/meta-ssh-hardening\n")))
+/path/to/real/meta-ssh-hardening\n")))
     (let ((via-link (concat yc-test--layers "/meta-ssh-hardening/recipes-\
 connectivity/openssh/openssh_%.bbappend"))
-          (real "/workdir/meta-ssh-hardening/recipes-connectivity/openssh/\
+          (real "/path/to/real/meta-ssh-hardening/recipes-connectivity/openssh/\
 openssh_%.bbappend"))
       (should (equal (car (yc-layer-of "t" via-link)) "meta-ssh-hardening"))
       (should (equal (car (yc-layer-of "t" real)) "meta-ssh-hardening"))
@@ -1176,7 +1176,7 @@ openssh_%.bbappend"))
                      "recipes-connectivity/openssh/openssh_%.bbappend"))
       (should-not (yc-layer-of "t" "/somewhere/else/x.bb"))
       ;; A buffer in a layer belongs to the project, also by the real path.
-      (let ((default-directory "/workdir/meta-ssh-hardening/recipes-x/"))
+      (let ((default-directory "/path/to/real/meta-ssh-hardening/recipes-x/"))
         (should (equal (yc--buffer-project) "t")))
       (let ((default-directory "/home/me/notes/"))
         (should-not (yc--buffer-project))))))
@@ -1187,16 +1187,16 @@ openssh_%.bbappend"))
                    "busybox"))
     (should (equal (in "/l/meta-x/recipes/openssh/openssh_%.bbappend")
                    "openssh"))
-    (should (equal (in "/l/meta-x/recipes/datum-hostname/datum-hostname.bb")
-                   "datum-hostname"))
-    (should (equal (in "/b/tmp/work/all-oe-linux/datum-hostname/1.0/temp/\
+    (should (equal (in "/l/meta-x/recipes/example-hostname/example-hostname.bb")
+                   "example-hostname"))
+    (should (equal (in "/b/tmp/work/all-oe-linux/example-hostname/1.0/temp/\
 log.do_install")
-                   "datum-hostname"))))
+                   "example-hostname"))))
 
 ;;;; Images
 
 (defun yc-test--image-index ()
-  (append '(:image "datum-image" :workdir "/b/tmp/work/m/datum-image/1.0")
+  (append '(:image "example-image" :workdir "/b/tmp/work/m/example-image/1.0")
           (yc-image--parse (yc-test--fixture "image-index.txt"))))
 
 (defmacro yc-test--with-image (&rest body)
@@ -1210,26 +1210,26 @@ log.do_install")
 
 (ert-deftest yc-test-image-list ()
   (should (equal (yc-image--parse-list
-                  "/b/tmp/work/mach-oe-linux/datum-image/1.0/rootfs\n\
+                  "/b/tmp/work/mach-oe-linux/example-image/1.0/rootfs\n\
 /b/tmp/work/mach-oe-linux/core-image-minimal/1.0/rootfs/\n")
-                 '(("datum-image" . "/b/tmp/work/mach-oe-linux/datum-image/1.0")
+                 '(("example-image" . "/b/tmp/work/mach-oe-linux/example-image/1.0")
                    ("core-image-minimal"
                     . "/b/tmp/work/mach-oe-linux/core-image-minimal/1.0")))))
 
 (ert-deftest yc-test-image-parse ()
   (let* ((index (yc-test--image-index))
          (get (lambda (name) (cdr (assoc name (plist-get index :packages)))))
-         (hostname (funcall get "datum-hostname"))
+         (hostname (funcall get "example-hostname"))
          (libc (funcall get "libc6")))
     (should (= (length (plist-get index :packages)) 9))
     (should (equal (plist-get index :roots)
-                   '("packagegroup-core-boot" "packagegroup-datum-base"
+                   '("packagegroup-core-boot" "packagegroup-example-base"
                      "run-postinsts")))
-    (should (equal (plist-get hostname :pn) "datum-hostname"))
+    (should (equal (plist-get hostname :pn) "example-hostname"))
     (should (equal (plist-get hostname :version) "1.0-r0"))
     (should (equal (plist-get hostname :rdepends)
                    '("device-identity-persist" "openssl-bin")))
-    (should (member "/usr/lib/systemd/system/datum-hostname.service"
+    (should (member "/usr/lib/systemd/system/example-hostname.service"
                     (plist-get hostname :files)))
     ;; The script is stored on one line with its newlines escaped.
     (should (string-prefix-p "#!/bin/sh\nset -e\n"
@@ -1245,8 +1245,8 @@ log.do_install")
     ;; Paths are absolute; a symlink carries its target.
     (should (equal (assoc "/etc/issue" (plist-get index :rootfs))
                    '("/etc/issue" . "/run/issue")))
-    (should (equal (assoc "/usr/sbin/datum-hostname" (plist-get index :rootfs))
-                   '("/usr/sbin/datum-hostname")))
+    (should (equal (assoc "/usr/sbin/example-hostname" (plist-get index :rootfs))
+                   '("/usr/sbin/example-hostname")))
     ;; Cut-off output is not an index.
     (should-not (yc-image--parse "@@yc-section manifest\na b c\n"))))
 
@@ -1259,33 +1259,33 @@ log.do_install")
   (yc-test--with-image
     (let ((owner (plist-get tables :owner))
           (resolve (plist-get tables :resolve)))
-      (should (equal (gethash "/usr/sbin/datum-hostname" owner)
-                     "datum-hostname"))
+      (should (equal (gethash "/usr/sbin/example-hostname" owner)
+                     "example-hostname"))
       (should-not (gethash "/etc/systemd/system/sysinit.target.wants/\
-datum-hostname.service"
+example-hostname.service"
                            owner))
       ;; A dependency on glibc, or on something glibc provides, is on libc6.
       (should (equal (gethash "glibc" resolve) "libc6"))
       (should (equal (gethash "eglibc" resolve) "libc6"))
       (should (equal (gethash "libc6" resolve) "libc6"))
       (should-not (gethash "not-installed" resolve))
-      (should (equal (gethash "datum-hostname" (plist-get tables :needed-by))
-                     '(("packagegroup-datum-base" . depends))))
+      (should (equal (gethash "example-hostname" (plist-get tables :needed-by))
+                     '(("packagegroup-example-base" . depends))))
       (should (assoc "busybox" (gethash "libc6"
                                         (plist-get tables :needed-by)))))))
 
 (ert-deftest yc-test-image-chains ()
   (yc-test--with-image
-    (should (equal (yc-image--chains index tables "datum-hostname")
-                   '((("packagegroup-datum-base" . root)
-                      ("datum-hostname" . depends)))))
+    (should (equal (yc-image--chains index tables "example-hostname")
+                   '((("packagegroup-example-base" . root)
+                      ("example-hostname" . depends)))))
     ;; Through a renamed package, by the shortest way from each root.
     (should (equal (yc-image--chains index tables "libc6")
                    '((("packagegroup-core-boot" . root)
                       ("busybox" . depends)
                       ("libc6" . depends))
-                     (("packagegroup-datum-base" . root)
-                      ("datum-hostname" . depends)
+                     (("packagegroup-example-base" . root)
+                      ("example-hostname" . depends)
                       ("openssl-bin" . depends)
                       ("libc6" . depends)))))
     ;; Something the image asks for directly.
@@ -1301,27 +1301,27 @@ datum-hostname.service"
 
 (ert-deftest yc-test-unit-list ()
   (let ((units (yc-unit--list (yc-test--image-index))))
-    (should (member "datum-hostname.service" units))
+    (should (member "example-hostname.service" units))
     (should (member "wpa_supplicant@.service" units))
     ;; An alias is a unit name too; a drop-in and a preset are not.
     (should (member "dbus-fi.w1.wpa_supplicant1.service" units))
     (should-not (member "10-data-conf.conf" units))
-    (should-not (member "98-datum-hostname.preset" units))))
+    (should-not (member "98-example-hostname.preset" units))))
 
 (ert-deftest yc-test-unit-state ()
   (let* ((index (yc-test--image-index))
-         (hostname (yc-unit--state index "datum-hostname.service"))
+         (hostname (yc-unit--state index "example-hostname.service"))
          (instance (yc-unit--state index "wpa_supplicant@wlan0.service"))
          (plain (yc-unit--state index "wpa_supplicant.service"))
          (masked (yc-unit--state index "systemd-time-wait-sync.service")))
     (should (equal (plist-get hostname :files)
-                   '(("/usr/lib/systemd/system/datum-hostname.service"))))
+                   '(("/usr/lib/systemd/system/example-hostname.service"))))
     (should (equal (plist-get hostname :wanted)
                    '(("/etc/systemd/system/sysinit.target.wants/\
-datum-hostname.service"
+example-hostname.service"
                       "wants" "sysinit.target"))))
     (should-not (plist-get hostname :masked))
-    (should (equal (yc-unit--summary index "datum-hostname.service")
+    (should (equal (yc-unit--summary index "example-hostname.service")
                    "enabled: sysinit.target"))
     ;; An instance is defined by its template and extended by drop-ins.
     (should (equal (plist-get instance :template) "wpa_supplicant@.service"))
@@ -1347,9 +1347,9 @@ datum-hostname.service"
 
 (ert-deftest yc-test-unit-at-point ()
   (with-temp-buffer
-    (insert "After=datum-hostname.service sshd@.service\nExecStart=/usr/sbin/x\n")
+    (insert "After=example-hostname.service sshd@.service\nExecStart=/usr/sbin/x\n")
     (goto-char 10)
-    (should (equal (yc-unit-at-point) "datum-hostname.service"))
+    (should (equal (yc-unit-at-point) "example-hostname.service"))
     (search-forward "sshd")
     (should (equal (yc-unit-at-point) "sshd@.service"))
     (search-forward "/usr")
@@ -1364,10 +1364,10 @@ datum-hostname.service"
 (ert-deftest yc-test-package-view-renders ()
   "The package view draws from the index alone."
   (yc-test--with-image
-    (yc--cache-put "t" 'current-image "datum-image")
-    (yc--cache-put "t" (yc-image--kind "datum-image") index)
+    (yc--cache-put "t" 'current-image "example-image")
+    (yc--cache-put "t" (yc-image--kind "example-image") index)
     (puthash '("/tmp/yc-test-root/" . images)
-             '(("datum-image" . "/b/tmp/work/m/datum-image/1.0"))
+             '(("example-image" . "/b/tmp/work/m/example-image/1.0"))
              yc--memory)
     (let ((yc--registry '(:projects nil)))
       (save-window-excursion

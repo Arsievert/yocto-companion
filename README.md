@@ -49,7 +49,7 @@ a TRAMP path. There are two ways to define one:
 ```elisp
   :custom
   (yc-projects
-   '(("rpi" :root "/podman:my-builder:/workdir/build/")
+   '(("dev" :root "/podman:my-builder:/workdir/build/")
      ("imx" :root "/ssh:buildhost|podman:yocto:/work/build/"
             :init ". ../poky/oe-init-build-env ."
             :kernel-recipe "linux-imx")))

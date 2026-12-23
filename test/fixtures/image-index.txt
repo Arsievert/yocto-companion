@@ -1,16 +1,16 @@
 @@yc-section manifest
 busybox cortexa53-nocrypto 1.37.0-r0
-datum-hostname all 1.0-r0
+example-hostname all 1.0-r0
 device-identity-persist all 1.0-r0
 libc6 cortexa53-nocrypto 2.43+git0+e9517114ac-r1
 openssl-bin cortexa53-nocrypto 3.5.6-r0
-packagegroup-core-boot raspberrypi0_2w_64 1.0-r0
-packagegroup-datum-base all 1.0-r0
+packagegroup-core-boot example_machine 1.0-r0
+packagegroup-example-base all 1.0-r0
 systemd cortexa53-nocrypto 1:259.5-r0
 wpa-supplicant cortexa53-nocrypto 2.11-r0
 @@yc-section roots
 mip,packagegroup-core-boot
-mip,packagegroup-datum-base
+mip,packagegroup-example-base
 mip,run-postinsts
 @@yc-section pkgdata
 busybox	PN		busybox
@@ -22,13 +22,13 @@ busybox	RRECOMMENDS	busybox	busybox-udhcpc
 busybox	PKG	busybox	busybox
 busybox	FILES_INFO	busybox	{"/etc/busybox.links.nosuid": 2796, "/etc/busybox.links.suid": 107, "/usr/bin/busybox": 14, "/usr/bin/busybox.nosuid": 658184, "/usr/bin/busybox.suid": 67768, "/usr/bin/sh": 14}
 busybox	pkg_postinst	busybox	set -e\n\ntest -n 2 > /dev/null || alias test='busybox test'\nif test "x$D" = "x"; then\n    # Remove busybox.nosuid if it's a symlink, because this situation i
-datum-hostname	PN		datum-hostname
-datum-hostname	PV		1.0
-datum-hostname	SUMMARY		datum: derive hostname / machine-info / login banner from identity cert
-datum-hostname	RDEPENDS	datum-hostname	device-identity-persist openssl-bin
-datum-hostname	PKG	datum-hostname	datum-hostname
-datum-hostname	FILES_INFO	datum-hostname	{"/etc/issue": 10, "/etc/issue.net": 10, "/etc/machine-info": 17, "/usr/lib/systemd/system-preset/98-datum-hostname.preset": 30, "/usr/lib/systemd/system/datum-hostname.service": 838, "/usr/sbin/datum-hostname": 2322}
-datum-hostname	pkg_postinst	datum-hostname	#!/bin/sh\nset -e\nif type systemctl >/dev/null 2>/dev/null; then\n\tOPTS=""\n\n\tif [ -n "$D" ]; then\n\t\tOPTS="--root=$D"\n\tfi\n\n\tif [ "enable" = "enable" ]; then\n\t\tfor service in datum-hostname.service; do\n\t\t\tsystemctl ${OPTS} enable "$service"\n\t\tdone\n\n\t\tfor service in ; do\n\t\t\tsystemctl --global ${OPTS} enable "$service"\n\t\tdone\n\tfi\n\n\tif [ -z "$D" ] && systemctl >/dev/null 2>/dev/null; then\n\t\t# Reload only system service manager\n\t\t# --global for daemon-reload is not supported: https://github.com/systemd/systemd/issues/19284\n\t\tsystemctl daemon-reload\n\t\t[ -n "datum-hostname.service" ] && \\\n\t\t\tsystemctl preset datum-hostname.service\n\n\t\t[ -n "" ] && \\\n\t\t\tsystemctl --global preset \n\n\t\tif [ "enable" = "enable" ]; then\n\t\t\t# --global flag for restart is not supported by systemd (see above)\n\t\t\t[ -n "datum-hostname.service" ] && \\\n\t\t\t\tsystemctl --no-block restart datum-hostname.service\n\t\tfi\n\tfi\nfi\n
+example-hostname	PN		example-hostname
+example-hostname	PV		1.0
+example-hostname	SUMMARY		example: derive hostname / machine-info / login banner from identity cert
+example-hostname	RDEPENDS	example-hostname	device-identity-persist openssl-bin
+example-hostname	PKG	example-hostname	example-hostname
+example-hostname	FILES_INFO	example-hostname	{"/etc/issue": 10, "/etc/issue.net": 10, "/etc/machine-info": 17, "/usr/lib/systemd/system-preset/98-example-hostname.preset": 30, "/usr/lib/systemd/system/example-hostname.service": 838, "/usr/sbin/example-hostname": 2322}
+example-hostname	pkg_postinst	example-hostname	#!/bin/sh\nset -e\nif type systemctl >/dev/null 2>/dev/null; then\n\tOPTS=""\n\n\tif [ -n "$D" ]; then\n\t\tOPTS="--root=$D"\n\tfi\n\n\tif [ "enable" = "enable" ]; then\n\t\tfor service in example-hostname.service; do\n\t\t\tsystemctl ${OPTS} enable "$service"\n\t\tdone\n\n\t\tfor service in ; do\n\t\t\tsystemctl --global ${OPTS} enable "$service"\n\t\tdone\n\tfi\n\n\tif [ -z "$D" ] && systemctl >/dev/null 2>/dev/null; then\n\t\t# Reload only system service manager\n\t\t# --global for daemon-reload is not supported: https://github.com/systemd/systemd/issues/19284\n\t\tsystemctl daemon-reload\n\t\t[ -n "example-hostname.service" ] && \\\n\t\t\tsystemctl preset example-hostname.service\n\n\t\t[ -n "" ] && \\\n\t\t\tsystemctl --global preset \n\n\t\tif [ "enable" = "enable" ]; then\n\t\t\t# --global flag for restart is not supported by systemd (see above)\n\t\t\t[ -n "example-hostname.service" ] && \\\n\t\t\t\tsystemctl --no-block restart example-hostname.service\n\t\tfi\n\tfi\nfi\n
 device-identity-persist	PN		device-identity-persist
 device-identity-persist	PV		1.0
 device-identity-persist	SUMMARY		Persist per-device unified identity keypair on /data
@@ -57,12 +57,12 @@ packagegroup-core-boot	RDEPENDS	packagegroup-core-boot	base-files base-passwd bu
 packagegroup-core-boot	RRECOMMENDS	packagegroup-core-boot	                           
 packagegroup-core-boot	PKG	packagegroup-core-boot	packagegroup-core-boot
 packagegroup-core-boot	FILES_INFO	packagegroup-core-boot	{}
-packagegroup-datum-base	PN		packagegroup-datum-base
-packagegroup-datum-base	PV		1.0
-packagegroup-datum-base	SUMMARY		datum base runtime: distro-level security policy bits
-packagegroup-datum-base	RDEPENDS	packagegroup-datum-base	datum-hostname datum-journal-persist net-hardening nftables-rules
-packagegroup-datum-base	PKG	packagegroup-datum-base	packagegroup-datum-base
-packagegroup-datum-base	FILES_INFO	packagegroup-datum-base	{}
+packagegroup-example-base	PN		packagegroup-example-base
+packagegroup-example-base	PV		1.0
+packagegroup-example-base	SUMMARY		example base runtime: distro-level security policy bits
+packagegroup-example-base	RDEPENDS	packagegroup-example-base	example-hostname example-journal-persist net-hardening nftables-rules
+packagegroup-example-base	PKG	packagegroup-example-base	packagegroup-example-base
+packagegroup-example-base	FILES_INFO	packagegroup-example-base	{}
 systemd	PN		systemd
 systemd	PV		259.5
 systemd	SUMMARY		A System and service manager
@@ -80,21 +80,21 @@ wpa-supplicant	PKG	wpa-supplicant	wpa-supplicant
 wpa-supplicant	FILES_INFO	wpa-supplicant	{"/etc/systemd/system/wpa_supplicant@wlan0.service.d/10-data-conf.conf": 85, "/usr/lib/systemd/system/wpa_supplicant@.service": 405}
 wpa-supplicant	pkg_postinst	wpa-supplicant	set -e\n\t# If we're offline, we don't need to do this.\n\tif [ "x$D" = "x" ]; then\n\t\tkillall -q -HUP dbus-daemon || true\n\tfi\nif type systemctl >/dev/null
 @@yc-section rootfs
-usr/sbin/datum-hostname	
+usr/sbin/example-hostname	
 usr/sbin/wpa_supplicant	
-usr/lib/systemd/system/datum-hostname.service	
+usr/lib/systemd/system/example-hostname.service	
 usr/lib/systemd/system/wpa_supplicant.service	
 usr/lib/systemd/system/wpa_supplicant@.service	
 usr/lib/systemd/system/systemd-time-wait-sync.service	
-usr/lib/systemd/system-preset/98-datum-hostname.preset	
+usr/lib/systemd/system-preset/98-example-hostname.preset	
 usr/lib/systemd/systemd-time-wait-sync	
 usr/lib/libc.so.6	
 etc/systemd/system/wpa_supplicant@wlan0.service.d/10-data-conf.conf	
 etc/systemd/system/multi-user.target.wants/wpa_supplicant.service	/usr/lib/systemd/system/wpa_supplicant.service
 etc/systemd/system/multi-user.target.wants/wpa_supplicant@wlan0.service	/usr/lib/systemd/system/wpa_supplicant@.service
-etc/systemd/system/multi-user.target.wants/datum-apps.service	/usr/lib/systemd/system/datum-apps.service
+etc/systemd/system/multi-user.target.wants/example-apps.service	/usr/lib/systemd/system/example-apps.service
 etc/systemd/system/multi-user.target.wants/remote-fs.target	/usr/lib/systemd/system/remote-fs.target
-etc/systemd/system/sysinit.target.wants/datum-hostname.service	/usr/lib/systemd/system/datum-hostname.service
+etc/systemd/system/sysinit.target.wants/example-hostname.service	/usr/lib/systemd/system/example-hostname.service
 etc/systemd/system/dbus-fi.w1.wpa_supplicant1.service	/usr/lib/systemd/system/wpa_supplicant.service
 etc/systemd/system/systemd-time-wait-sync.service	/dev/null
 etc/issue	/run/issue
