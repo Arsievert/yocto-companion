@@ -30,8 +30,7 @@ bbappend added a line to `do_install`.
 
 ```elisp
 (use-package yocto-companion
-  :ensure nil
-  :load-path "lisp/packages/yocto-companion/"
+  :ensure (yocto-companion :host github :repo "Arsievert/yocto-companion")
   :commands (yc-menu yc-guide yc-project-add)
   :hook (bb-mode . yc-bb-mode)          ; or whichever mode you use for recipes
   :bind-keymap ("C-c K" . yc-command-map))
@@ -246,6 +245,5 @@ their candidates, so the same actions work in the minibuffer.
 The tests cover the parsers and local logic and need no remote:
 
 ```sh
-cd lisp/packages/yocto-companion
 emacs --batch -Q -L . -l test/yc-test.el -f ert-run-tests-batch-and-exit
 ```
