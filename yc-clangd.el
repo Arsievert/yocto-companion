@@ -80,23 +80,11 @@
   (let ((dirs (yc-clangd--module-dirs project)))
     (concat
      (yc--script-head project)
-     (format "KSRC=%s\nKB=%s\nPY=%s\nCFG=%s\n"
+     (format "KSRC=%s\nKBUILD=%s\nPYTHON=%s\nCLANGD_CONFIG=%s\n"
              (yc--q (yc-kernel-source project)) (yc--q (yc-kernel-build project))
              (yc--q (or (yc-tool project "python3" t) "python3"))
              (yc--q (yc-clangd--config)))
-     "GEN=\"$KSRC/scripts/clang-tools/gen_compile_commands.py\"
-[ -f \"$GEN\" ] || { echo \"@@yc-error $GEN is missing (kernel older than 5.9?)\"; exit 0; }
-if [ -z \"$(find \"$KB\" -maxdepth 3 -name '.*.o.cmd' -print -quit 2>/dev/null)\" ]; then
-  echo '@@yc-nocmd'; exit 0
-fi
-gen() {  # OUTPUT-DIR PATHS...
-  out=$1; shift
-  \"$PY\" \"$GEN\" -d \"$KB\" -o \"$out/compile_commands.json\" \"$@\" 2>&1 \\
-    && printf '%s' \"$CFG\" > \"$out/.clangd\" \\
-    && echo \"@@yc-wrote $out $(grep -c '\"file\"' \"$out/compile_commands.json\")\"
-}
-gen \"$KSRC\" \"$KB\"
-"
+     (yc--script "clangd")
      (mapconcat (lambda (d) (format "gen %s %s\n" (yc--q d) (yc--q d)))
                 dirs "")
      "echo '@@yc-done'\n")))
@@ -108,9 +96,7 @@ gen \"$KSRC\" \"$KB\"
     (compile
      (format "%s -c %s"
              yc-remote-shell
-             (yc--q (concat (yc--script-head project)
-                            (yc--env-function project)
-                            "yc_env >/dev/null && cd \"$YC_ROOT\" && "
+             (yc--q (concat (yc--bitbake-preamble project t)
                             (format "bitbake -c compile -f %s"
                                     (yc--q (or (yc--prop project :kernel-recipe)
                                                yc-kernel-recipe)))))))))

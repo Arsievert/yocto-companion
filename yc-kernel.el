@@ -47,31 +47,14 @@
      (file-name-directory (yc--need-var project "WORKDIR"))))))
 
 (defun yc--index-script (project)
-  (let ((kbuild (yc-kernel-build project)))
-    (concat
-     (yc--script-head project)
-     (format "KB=%s\nWB=%s\nEXTRA=%s\n"
-             (yc--q kbuild) (yc--q (yc--work-base project))
-             (yc--q (string-join (yc--prop project :module-dirs) " ")))
-     "echo '@@yc-section modules'
-kos=$(find \"$WB\" $EXTRA \\( -type d \\( -name image -o -name package \
--o -name sysroot-destdir -o -name 'recipe-sysroot*' -o -name rootfs \
--o -name 'pkgdata*' -o -name 'deploy-*' -o -name temp -o -name .git \\) -prune \\) \
--o \\( -path '*/packages-split/*' ! -path '*/packages-split/*-dbg*' -prune \\) \
--o -name '*.ko' -type f -print 2>/dev/null)
-printf '%s\\n' \"$kos\"
-dirs=$(printf '%s\\n' \"$kos\" | grep -v \"^$KB/\" | sed 's,/[^/]*$,,' | sort -u)
-echo '@@yc-section config'
-cat \"$KB/.config\" 2>/dev/null
-echo '@@yc-section symvers'
-for f in \"$KB/Module.symvers\" $(for d in $dirs; do echo \"$d/Module.symvers\"; done); do
-  [ -f \"$f\" ] && awk -F'\\t' '{print $2 \"\\t\" $3 \"\\t\" $4}' \"$f\"
-done
-echo '@@yc-section aliases'
-grep -r --include='*.mod.c' '^MODULE_ALIAS(' \"$KB\" $dirs 2>/dev/null \
-| sed 's,^.*/\\([^/]*\\)\\.mod\\.c:MODULE_ALIAS(\"\\(.*\\)\");.*$,\\1 \\2,'
-echo '@@yc-section end'
-")))
+  "Shell text that lists what the kernel indexes of PROJECT are built from."
+  (concat
+   (yc--script-head project)
+   (format "KBUILD=%s\nWORK_BASE=%s\nEXTRA_DIRS=%s\n"
+           (yc--q (yc-kernel-build project))
+           (yc--q (yc--work-base project))
+           (yc--q (string-join (yc--prop project :module-dirs) " ")))
+   (yc--script "kernel-index")))
 
 (defun yc--module-name (name)
   "Normalise module NAME the way the kernel does (dashes are underscores)."
@@ -142,13 +125,14 @@ Options that are explicitly \"is not set\" get the value \"n\"."
 
 (defun yc--index-ingest (project output)
   (let* ((sections (yc--sections output))
-         (config (yc--parse-config (cdr (assoc "config" sections))))
+         ;; A script that stopped early has no sections to parse.
+         (config (if (assoc "end" sections)
+                     (yc--parse-config (cdr (assoc "config" sections)))
+                   (error "yocto-companion: indexing %s failed: %s" project
+                          (substring output 0 (min 300 (length output))))))
          ;; No .config means the kernel is not built yet.  Do not save
          ;; the empty indexes: a saved index is trusted even when empty.
          (unbuilt (null config)))
-    (unless (assoc "end" sections)
-      (error "yocto-companion: indexing %s failed: %s" project
-             (substring output 0 (min 300 (length output)))))
     (when unbuilt
       (message "yocto-companion: no kernel .config in %s; index of %s kept \
 for this session only" (yc-kernel-build project) project))
@@ -341,35 +325,7 @@ MODULE, a module index entry, extends the debug path rewrites."
            (yc--q (yc-kernel-build project))
            (yc--q (mapconcat (lambda (m) (concat (car m) "=" (cdr m)))
                              (yc--prefix-maps project module) "\n")))
-   ;; yc_syms OBJ NAME FUZZY: print "ADDR SECTION SIZE NAME" per function
-   ;; symbol called NAME (or NAME.suffix when FUZZY is 1).
-   "yc_syms() {
-  \"$OBJDUMP\" -t \"$1\" 2>/dev/null | awk -v n=\"$2\" -v fz=\"$3\" '
-    { f = 0; for (i = 2; i < NF; i++) if ($i == \"F\") { f = i; break } }
-    f && ($NF == n || (fz == 1 && index($NF, n \".\") == 1)) \\
-      { print $1, $(f+1), $(f+2), $NF }'
-}
-yc_rel() { \"$READELF\" -h \"$1\" 2>/dev/null | grep -q 'REL (Reloc'; }
-yc_debug() { \"$READELF\" -S \"$1\" 2>/dev/null | grep -q '\\.debug_line'; }
-"
-   ;; yc_pfx PATH: set YC_PFX to objdump options that make -S find the
-   ;; source for debug-info PATH, by trying each rewrite in YC_MAPS.
-   "yc_pfx() {
-  YC_PFX=
-  while IFS='=' read -r to from; do
-    case \"$1\" in
-      \"$to\"/*)
-        if [ -e \"$from${1#\"$to\"}\" ]; then
-          n=$(printf %s \"$to\" | tr -cd / | wc -c)
-          YC_PFX=\"--prefix=$from --prefix-strip=$((n))\"
-          return
-        fi ;;
-    esac
-  done <<EOF
-$YC_MAPS
-EOF
-}
-"))
+   (yc--script "object")))
 
 ;;;; Locating source files named in debug info
 

@@ -776,6 +776,46 @@ ls: noise\n")))
         (accept-process-output nil 0.1)))
     (should (member "Cannot use hi" messages))))
 
+(ert-deftest yc-test-scripts-are-shell ()
+  "The scripts kept as files are found and parse as shell."
+  (should (>= (length yc--scripts) 13))
+  (dolist (script yc--scripts)
+    (should (string-match-p "\n\\'" (cdr script)))
+    (when (executable-find "bash")
+      (with-temp-buffer
+        (insert (cdr script))
+        (should (eql 0 (call-process-region nil nil "bash" nil nil nil
+                                            "-n"))))))
+  ;; Every script file is embedded, and nothing else is.
+  (should (equal (sort (mapcar #'car yc--scripts) #'string<)
+                 (sort (mapcar #'file-name-base
+                               (directory-files
+                                (expand-file-name "../../scripts" yc-test--dir)
+                                nil "\\.sh\\'"))
+                       #'string<)))
+  (should-error (yc--script "no-such-script"))
+  (yc-test--with-project
+    (should (string-match-p "^yc_init() { yc_init_default"
+                            (yc--env-function "t")))
+    (let ((yc-init-command ". ./it's-env"))
+      (should (string-search
+               (format "yc_init() {\n  eval %s\n}\n"
+                       (shell-quote-argument ". ./it's-env"))
+               (yc--env-function "t"))))
+    (when (executable-find "bash")
+      (dolist (script (list (yc--discovery-script "t") (yc--index-script "t")))
+        (with-temp-buffer
+          (insert script)
+          (should (eql 0 (call-process-region nil nil "bash" nil nil nil
+                                              "-n"))))))))
+
+(ert-deftest yc-test-index-failure-is-reported ()
+  "Output without the end marker is an indexing failure, not a type error."
+  (yc-test--with-project
+    (should (string-match-p
+             "indexing t failed: bash: cd: /gone"
+             (cadr (should-error (yc--index-ingest "t" "bash: cd: /gone\n")))))))
+
 (ert-deftest yc-test-pkgdata-dir-is-discovered ()
   (should (member "PKGDATA_DIR" yc--variables))
   (yc-test--with-project
@@ -1305,6 +1345,8 @@ example-hostname.service"
     (should (member "wpa_supplicant@.service" units))
     ;; An alias is a unit name too; a drop-in and a preset are not.
     (should (member "dbus-fi.w1.wpa_supplicant1.service" units))
+    ;; An enabled instance of a template has no file, only a symlink.
+    (should (member "wpa_supplicant@wlan0.service" units))
     (should-not (member "10-data-conf.conf" units))
     (should-not (member "98-example-hostname.preset" units))))
 
@@ -1332,6 +1374,15 @@ example-hostname.service"
 10-data-conf.conf")))
     (should (equal (nth 2 (car (plist-get instance :wanted)))
                    "multi-user.target"))
+    ;; A template is enabled through its instances.
+    (should (equal (plist-get (yc-unit--state index "wpa_supplicant@.service")
+                              :wanted)
+                   '(("/etc/systemd/system/multi-user.target.wants/\
+wpa_supplicant@wlan0.service"
+                      "wants" "multi-user.target"
+                      "wpa_supplicant@wlan0.service"))))
+    (should (equal (yc-unit--summary index "wpa_supplicant@.service")
+                   "enabled: multi-user.target (wpa_supplicant@wlan0.service)"))
     ;; The instance's drop-in and symlink are not the plain unit's.
     (should-not (plist-get plain :dropins))
     (should (= (length (plist-get plain :wanted)) 1))
@@ -1360,6 +1411,21 @@ example-hostname.service"
 @@yc-file /a.service.d/b.conf\n[Service]\n\n")
                  '(("/a.service" . "[Unit]\nX=1")
                    ("/a.service.d/b.conf" . "[Service]")))))
+
+(ert-deftest yc-test-unit-script-quotes-paths ()
+  "A file name cannot end the quoting of the marker that announces it."
+  (let ((script (yc-unit--script
+                 '(:workdir "/w")
+                 "a.service"
+                 '(:files (("/etc/systemd/system/a.service"))
+                   :dropins ("/etc/systemd/system/a.service.d/it's.conf")))))
+    (should (string-search
+             (concat "printf '%s\\n' "
+                     (shell-quote-argument
+                      "@@yc-file /etc/systemd/system/a.service.d/it's.conf")
+                     "\n")
+             script))
+    (should-not (string-search "it's.conf" script))))
 
 (ert-deftest yc-test-package-view-renders ()
   "The package view draws from the index alone."

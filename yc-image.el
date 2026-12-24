@@ -100,31 +100,13 @@ rootfs under %s/work" project (yc-var project "TMPDIR"))))
 
 (defun yc-image--script (project image workdir)
   (concat
-   (format "W=%s\nP=%s\nD=%s\nIMG=%s\nM=%s\n"
+   (format "WORKDIR=%s\nPKGDATA=%s\nDEPLOY=%s\nIMAGE=%s\nMACHINE=%s\n"
            (yc--q workdir)
            (yc--q (yc-image--pkgdata-dir project))
            (yc--q (or (yc-var project "DEPLOY_DIR_IMAGE") ""))
            (yc--q image)
            (yc--q (or (yc-var project "MACHINE") "")))
-   "[ -d \"$W/rootfs\" ] || { echo '@@yc-error no rootfs'; exit 0; }
-m=$(ls -t \"$D\"/\"$IMG\"-\"$M\"*.manifest 2>/dev/null | head -1)
-[ -n \"$m\" ] || m=$(ls -t \"$D\"/\"$IMG\"-*.manifest 2>/dev/null | head -1)
-echo '@@yc-section manifest'
-[ -n \"$m\" ] && cat \"$m\"
-echo '@@yc-section roots'
-cat \"$W/image_initial_manifest\" 2>/dev/null
-echo '@@yc-section pkgdata'
-[ -n \"$m\" ] && ( cd \"$P/runtime-reverse\" 2>/dev/null && awk '
-{ i = index($0, \": \"); if (!i) next
-  k = substr($0, 1, i - 1); v = substr($0, i + 2)
-  j = index(k, \":\"); b = j ? substr(k, 1, j - 1) : k
-  if (b ~ /^(PN|PV|PKG|RDEPENDS|RRECOMMENDS|RPROVIDES|FILES_INFO|pkg_postinst|pkg_postinst_ontarget|SUMMARY)$/)
-    print FILENAME \"\\t\" b \"\\t\" (j ? substr(k, j + 1) : \"\") \"\\t\" v }
-' $(awk '{print $1}' \"$m\") 2>/dev/null )
-echo '@@yc-section rootfs'
-( cd \"$W/rootfs\" && find . -mindepth 1 \\( -type f -o -type l \\) -printf '%P\\t%l\\n' )
-echo '@@yc-section end'
-"))
+   (yc--script "image-index")))
 
 (defun yc-image--names (value)
   "Split a dependency list VALUE into names, dropping version constraints."
@@ -416,15 +398,25 @@ of a file name to search for in every built package."
   "\\`/\\(?:usr/lib\\|etc\\|lib\\)/systemd/system/"
   "Where system units live in a root filesystem.")
 
+(defconst yc-unit--pulls "\\.\\(wants\\|requires\\|upholds\\)/"
+  "What ends the name of a directory of symlinks that pull units in.")
+
 (defun yc-unit--list (index)
-  "Names of the system units in the image described by INDEX."
-  (let (names)
-    (dolist (file (plist-get index :rootfs))
-      (when (and (string-match (concat yc-unit--directory "\\([^/]+\\)\\'")
-                               (car file))
-                 (string-match-p yc-unit--regexp (match-string 1 (car file))))
-        (push (match-string 1 (car file)) names)))
-    (delete-dups (nreverse names))))
+  "Names of the system units in the image described by INDEX.
+These are the unit files, and the instances of templates that a symlink
+enables: an instance has no file of its own."
+  (let ((file (concat yc-unit--directory "\\([^/]+\\)\\'"))
+        (instance (concat yc-unit--directory "[^/]+" yc-unit--pulls
+                          "\\([^/@]+@[^/.][^/]*\\)\\'"))
+        names instances)
+    (dolist (entry (plist-get index :rootfs))
+      (cond ((string-match file (car entry))
+             (when (string-match-p yc-unit--regexp (match-string 1 (car entry)))
+               (push (match-string 1 (car entry)) names)))
+            ((string-match instance (car entry))
+             (when (string-match-p yc-unit--regexp (match-string 2 (car entry)))
+               (push (match-string 2 (car entry)) instances)))))
+    (delete-dups (nconc (nreverse names) (nreverse instances)))))
 
 (defun yc-unit-at-point ()
   "The name of a systemd unit under point, or nil."
@@ -439,18 +431,25 @@ of a file name to search for in every built package."
 Return a plist: :files are the unit files as (PATH . LINK), :wanted the
 symlinks that pull it in as (PATH KIND TARGET), :aliases other names
 that are links to it, :dropins the files that extend it, and :masked
-non-nil if a link to /dev/null hides it."
+non-nil if a link to /dev/null hides it.  For an instance, :template is
+the template that defines it.  A template is never pulled in itself, so
+for a template :wanted has the symlinks that enable its instances, as
+\(PATH KIND TARGET INSTANCE), and :masked-instances names the instances
+that a link to /dev/null hides."
   (let* ((template (and (string-match "\\`\\([^@]+@\\)[^.]+\\(\\..*\\)\\'" unit)
                         (concat (match-string 1 unit) (match-string 2 unit))))
+         (instances (and (string-match "\\`\\([^@]+@\\)\\(\\.[^.]+\\)\\'" unit)
+                         (concat "\\(" (regexp-quote (match-string 1 unit))
+                                 "[^/]+" (regexp-quote (match-string 2 unit))
+                                 "\\)")))
          (type (and (string-match "\\.\\([a-z]+\\)\\'" unit)
                     (match-string 1 unit)))
          (dropin (concat yc-unit--directory
                          (regexp-opt (delq nil (list unit template type)) t)
                          "\\.d/[^/]+\\'"))
-         (wanted (concat yc-unit--directory
-                         "\\([^/]+\\)\\.\\(wants\\|requires\\|upholds\\)/"
-                         (regexp-quote unit) "\\'"))
-         files wants aliases dropins masked)
+         (wanted (concat yc-unit--directory "\\([^/]+\\)" yc-unit--pulls
+                         (or instances (regexp-quote unit)) "\\'"))
+         files wants aliases dropins masked masked-instances)
     (dolist (file (plist-get index :rootfs))
       (let ((path (car file)) (link (cdr file)))
         (cond
@@ -462,8 +461,15 @@ non-nil if a link to /dev/null hides it."
           (if (equal link "/dev/null")
               (setq masked path)
             (push file files)))
+         ((and instances (equal link "/dev/null")
+               (string-match (concat yc-unit--directory instances "\\'") path))
+          (push (match-string 1 path) masked-instances))
          ((string-match wanted path)
-          (push (list path (match-string 2 path) (match-string 1 path)) wants))
+          (push (if instances
+                    (list path (match-string 2 path) (match-string 1 path)
+                          (match-string 3 path))
+                  (list path (match-string 2 path) (match-string 1 path)))
+                wants))
          ((string-match-p dropin path) (push path dropins))
          ((and link
                (equal (file-name-nondirectory link) unit)
@@ -471,7 +477,8 @@ non-nil if a link to /dev/null hides it."
           (push path aliases)))))
     (list :files (nreverse files) :wanted (nreverse wants)
           :aliases (nreverse aliases) :dropins (nreverse dropins)
-          :masked masked :template template)))
+          :masked masked :template template
+          :masked-instances (nreverse masked-instances))))
 
 (defun yc-unit--summary (index unit)
   "Short text saying whether UNIT is enabled in the image of INDEX."
@@ -479,7 +486,16 @@ non-nil if a link to /dev/null hides it."
     (cond ((plist-get state :masked) "masked")
           ((plist-get state :wanted)
            (concat "enabled: "
-                   (mapconcat (lambda (w) (nth 2 w))
+                   (mapconcat (lambda (w)
+                                (if (nth 3 w)
+                                    (format "%s (%s%s)" (nth 2 w) (nth 3 w)
+                                            (if (member (nth 3 w)
+                                                        (plist-get
+                                                         state
+                                                         :masked-instances))
+                                                ", masked"
+                                              ""))
+                                  (nth 2 w)))
                               (plist-get state :wanted) ", ")))
           (t ""))))
 
@@ -545,16 +561,9 @@ non-nil if a link to /dev/null hides it."
 (defun yc-image--mentions-script (dirs name)
   "Shell text looking for NAME under the recipe directories DIRS.
 Prints the files called NAME and the metadata lines that mention it."
-  (format "N=%s
-echo '@@yc-section named'
-find -L %s -name \"$N\" -not -path '*/.git/*' 2>/dev/null
-echo '@@yc-section mentions'
-grep -RnF --include='*.bb' --include='*.bbappend' --include='*.inc' \
---include='*.bbclass' -- \"$N\" %s 2>/dev/null
-echo '@@yc-section end'\n"
-          (yc--q name)
-          (mapconcat #'yc--q dirs " ")
-          (mapconcat #'yc--q dirs " ")))
+  (concat (format "NAME=%s\nset -- %s\n"
+                  (yc--q name) (mapconcat #'yc--q dirs " "))
+          (yc--script "mentions")))
 
 (defun yc-image--insert-origin (project index tables path)
   "Insert where PATH in the image comes from: package, recipe, layer lines."
@@ -680,15 +689,13 @@ An absolute NAME must be the whole path, anything else a part of it.
 Return a list of (PACKAGE RECIPE)."
   (let ((out (cdr (yc--call
                    project
-                   (format "cd %s/runtime 2>/dev/null && awk -v n=%s '
-FNR == 1 { pn = \"\" }
-/^PN: / { pn = $2 }
-/^FILES_INFO/ && index($0, n) { print FILENAME \"\\t\" pn; nextfile }' * \
-2>/dev/null | head -200"
-                           (yc--q (yc-image--pkgdata-dir project))
-                           (yc--q (if (string-prefix-p "/" name)
-                                      (format "\"%s\"" name)
-                                    name)))))))
+                   (concat
+                    (format "PKGDATA=%s\nNEEDLE=%s\n"
+                            (yc--q (yc-image--pkgdata-dir project))
+                            (yc--q (if (string-prefix-p "/" name)
+                                       (format "\"%s\"" name)
+                                     name)))
+                    (yc--script "pkgdata-find"))))))
     (delq nil (mapcar (lambda (line)
                         (let ((f (split-string line "\t")))
                           (and (cadr f) f)))
@@ -946,8 +953,9 @@ grep -rnHF -- \"$U\" \"$R/usr/lib/systemd/system\" \"$R/etc/systemd/system\" \
 2>/dev/null | head -80
 echo '@@yc-section text'\n"
      (mapconcat (lambda (path)
-                  (format "echo '@@yc-file %s'\ncat %s 2>/dev/null\necho\n"
-                          path (yc--q (concat rootfs path))))
+                  (format "printf '%%s\\n' %s\ncat %s 2>/dev/null\necho\n"
+                          (yc--q (concat "@@yc-file " path))
+                          (yc--q (concat rootfs path))))
                 (append (mapcar #'car (plist-get state :files))
                         (plist-get state :dropins))
                 "")
@@ -1064,14 +1072,19 @@ where the recipe gets the file from."
         (insert "\n"))
       (cond
        ((plist-get state :wanted)
-        (pcase-dolist (`(,path ,kind ,target) (plist-get state :wanted))
+        (pcase-dolist (`(,path ,kind ,target ,instance)
+                       (plist-get state :wanted))
           (insert "    " (propertize "enabled" 'face 'success)
-                  (format ": %s %s it   " target
+                  (format ": %s %s %s   " target
                           (pcase kind ("wants" "wants") ("requires" "requires")
-                                 (_ "upholds")))
+                                 (_ "upholds"))
+                          (or instance "it"))
                   (propertize (concat "rootfs" path) 'face 'shadow)
                   "\n      ")
-          (yc-unit--insert-owner index tables path unit)
+          (when (member instance (plist-get state :masked-instances))
+            (insert (propertize "MASKED" 'face 'error)
+                    ": a link to /dev/null hides this instance\n      "))
+          (yc-unit--insert-owner index tables path (or instance unit))
           (insert "\n")))
        ((plist-get state :masked))
        (install

@@ -96,41 +96,10 @@ FUZZY also takes NAME.suffix clones.  WHOLE dumps the whole object when
 no symbol matches."
   (concat
    (yc--object-preamble project module)
-   (format "obj=%s\nsym=%s\nfz=%d\nwhole=%d\n"
+   (format "obj=%s\nsym=%s\nfuzzy=%d\nwhole=%d\n"
            (yc--q (plist-get module :path)) (yc--q symbol)
            (if fuzzy 1 0) (if whole 1 0))
-   "[ -f \"$obj\" ] || { echo \"@@yc-error no such file: $obj\"; exit 0; }
-yc_debug \"$obj\" || echo '@@yc-nodebug'
-J=; yc_rel \"$obj\" && J=1
-syms=$(yc_syms \"$obj\" \"$sym\" $fz)
-dump() {
-  \"$OBJDUMP\" -dSlr $YC_PFX \"$@\" \"$obj\" 2>/dev/null | sed '1,/^Disassembly of section/d'
-}
-sample() {
-  p=$(\"$ADDR2LINE\" -e \"$obj\" \"$@\" 2>/dev/null | head -1)
-  yc_pfx \"${p%:*}\"
-}
-if [ -z \"$syms\" ]; then
-  echo '@@yc-nosym'
-  if [ $whole = 1 ]; then
-    p=$(\"$OBJDUMP\" -dl \"$obj\" 2>/dev/null | grep -m1 '^/.*:[0-9]')
-    yc_pfx \"${p%:*}\"
-    echo '@@yc-whole'
-    dump
-  fi
-  exit 0
-fi
-printf '%s\\n' \"$syms\" | while read -r a sec sz name; do
-  echo \"@@yc-sym $name $a $sec $sz\"
-  if [ $((0x$sz)) -eq 0 ]; then
-    YC_PFX=; dump --disassemble=\"$name\"
-  else
-    end=$(printf '%x' $((0x$a + 0x$sz)))
-    if [ -n \"$J\" ]; then sample -j \"$sec\" 0x$a; else sample 0x$a; fi
-    dump -j \"$sec\" --start-address=0x$a --stop-address=0x$end
-  fi
-done
-"))
+   (yc--script "disasm")))
 
 (defcustom yc-disasm-show-source nil
   "Non-nil means a disassembly shows source lines between instructions.

@@ -36,14 +36,7 @@ The list is what `bitbake-layers show-layers' prints, followed by the
 real path of each layer."
   (concat
    (yc--bitbake-preamble project)
-   "echo '@@yc-section layers'
-layers=$(bitbake-layers show-layers 2>/dev/null)
-printf '%s\\n' \"$layers\"
-echo '@@yc-section realpaths'
-printf '%s\\n' \"$layers\" | awk '$2 ~ /^\\// { print $2 }' | while read -r p; do
-  echo \"$p $(readlink -f \"$p\" 2>/dev/null)\"
-done
-"))
+   (yc--script "layers")))
 
 (defun yc--layers-script (project)
   (concat (yc--layers-script-head project) "echo '@@yc-section end'\n"))
@@ -51,16 +44,7 @@ done
 (defun yc--recipes-script (project)
   (concat
    (yc--layers-script-head project)
-   "echo '@@yc-section recipes'
-out=$(bitbake-layers show-recipes -f 2>/dev/null) \\
-  || { echo '@@yc-error bitbake-layers failed'; exit 0; }
-printf '%s\\n' \"$out\" | grep '\\.bb'
-echo '@@yc-section appends'
-bitbake-layers show-appends 2>/dev/null
-echo '@@yc-section overlayed'
-bitbake-layers show-overlayed 2>/dev/null
-echo '@@yc-section end'
-"))
+   (yc--script "recipes")))
 
 ;;;; Parsing
 

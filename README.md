@@ -18,7 +18,9 @@ bbappend added a line to `do_install`.
 ## Requirements
 
 - Emacs 29.1 or newer (built-in TRAMP container methods, transient, eglot).
-- On the remote side: a Yocto build in which the kernel has been built.
+- On the remote side: a Yocto build in which the kernel has been built. The
+  image commands read packaging data in the colon override syntax
+  (`RDEPENDS:pkg`), so they need Yocto 3.4 (honister) or newer.
 - Optional on the remote side: `clangd` (eglot), `pahole` (struct layouts),
   `gdb` (gdb list).
 - Optional locally: Embark and Consult. Vertico and Marginalia show the
@@ -238,6 +240,7 @@ their candidates, so the same actions work in the minibuffer.
 | `yc-clangd.el`        | `compile_commands.json` and `.clangd` for eglot.          |
 | `yc-menu.el`          | The transient menu and the guide.                         |
 | `yc-embark.el`        | Embark targets and actions.                               |
+| `scripts/`            | The multi-line shell scripts run on the build host, one file each. Read into the Lisp when it is compiled. |
 | `test/`               | ERT tests and fixtures captured from a real build.        |
 
 ## Tests

@@ -466,6 +466,38 @@ echo \"$f\"; done"
 
 ;;;; The bitbake environment
 
+(defmacro yc--embed-script (name)
+  "Expand to the text of scripts/NAME.sh.
+The file is read when this is compiled, so the compiled package holds
+the scripts and looks for nothing when it runs.  The directory is the
+one this file really is in: package managers build in a directory of
+links to the Lisp files, and that directory has no scripts."
+  (let* ((lisp (file-truename (or (macroexp-file-name) buffer-file-name)))
+         (file (expand-file-name (concat "scripts/" name ".sh")
+                                 (file-name-directory lisp))))
+    (with-temp-buffer
+      (insert-file-contents file)
+      (buffer-string))))
+
+(defmacro yc--embed-scripts (&rest names)
+  "Expand to an alist of (NAME . TEXT) of the scripts called NAMES."
+  `(list ,@(mapcar (lambda (name) `(cons ,name (yc--embed-script ,name)))
+                   names)))
+
+(defconst yc--scripts
+  (yc--embed-scripts "env" "discovery" "kernel-index" "object" "disasm"
+                     "oops" "image-index" "pkgdata-find" "mentions"
+                     "clangd" "layers" "recipes" "task-logs")
+  "Alist of (NAME . TEXT) of the shell scripts kept as files.
+The longer scripts are files of their own so that they read as shell,
+without the quoting a Lisp string needs.  Each says at its top which
+variables the Lisp sets before it.")
+
+(defun yc--script (name)
+  "The text of scripts/NAME.sh."
+  (or (cdr (assoc name yc--scripts))
+      (error "yocto-companion: no script called %s" name)))
+
 (defun yc--env-function (project)
   "Shell text defining yc_env, which sets up the bitbake environment.
 The setup command runs with the root as its first positional parameter,
@@ -475,46 +507,26 @@ root: BUILDDIR and its entry in BBPATH name the root, and so does the
 working directory."
   (let ((init (or (yc--prop project :init) yc-init-command)))
     (concat
-     "yc_env() {
-  yc_init \"$YC_ROOT\" || return
-  if [ -n \"$BUILDDIR\" ] && [ ! \"$BUILDDIR\" -ef \"$YC_ROOT\" ]; then
-    if [ -n \"$BBPATH\" ]; then
-      BBPATH=$(printf '%s' \":$BBPATH:\" \\
-               | sed \"s|:$BUILDDIR:|:$YC_ROOT:|g;s|^:||;s|:\\$||\")
-    fi
-    BUILDDIR=$YC_ROOT
-  fi
-  cd \"$YC_ROOT\"
-}
-yc_init() {\n"
+     (yc--script "env")
      (if init
-         (format "  eval %s\n" (yc--q init))
-       "  if [ -f ./init-build-env ]; then . ./init-build-env; return; fi
-  for l in $(sed \"s|\\${TOPDIR}|$YC_ROOT|g\" conf/bblayers.conf 2>/dev/null \\
-             | grep -o '/[^\" \\\\]*'); do
-    d=$l
-    while [ -n \"$d\" ] && [ \"$d\" != / ]; do
-      if [ -f \"$d/oe-init-build-env\" ]; then
-        . \"$d/oe-init-build-env\" \"$YC_ROOT\"; return
-      fi
-      d=$(dirname \"$d\")
-    done
-  done
-  return 1\n")
-     "}\n")))
+         (format "yc_init() {\n  eval %s\n}\n" (yc--q init))
+       "yc_init() { yc_init_default \"$@\"; }\n"))))
 
 (defun yc--script-head (project)
   (let ((root (directory-file-name (yc--local (yc-project-root project)))))
     (format "YC_ROOT=%s\ncd \"$YC_ROOT\" || exit 96\n" (yc--q root))))
 
-(defun yc--bitbake-preamble (project)
+(defun yc--bitbake-preamble (project &optional for-people)
   "Shell text that enters PROJECT's bitbake environment in its root.
-Without an environment the script prints an error marker and stops."
+Without an environment the script prints an error marker and stops.
+FOR-PEOPLE non-nil is for output that is shown as it is, in a
+compilation buffer: the script prints an error line and fails."
   (concat
    (yc--script-head project)
    (yc--env-function project)
-   "yc_env >/dev/null 2>&1 || { echo '@@yc-error no bitbake environment'; exit 0; }
-cd \"$YC_ROOT\"\n"))
+   (if for-people
+       "yc_enter 1 'ERROR: cannot set up the bitbake environment'\n"
+     "yc_enter 0 '@@yc-error no bitbake environment'\n")))
 
 ;;;; Local cache
 
@@ -590,58 +602,16 @@ so that the next session builds it again."
 (defconst yc--host-tools '("clangd" "pahole" "gdb" "gdb-multiarch" "python3"))
 
 (defun yc--discovery-script (project)
+  "Shell text that finds the kernel and the tools of PROJECT."
   (concat
    (yc--script-head project)
    (yc--env-function project)
-   (format "RECIPE=%s\nVARS=%s\n"
+   (format "RECIPE=%s\nVARS=%s\nCROSS_TOOLS=%s\nHOST_TOOLS=%s\n"
            (yc--q (or (yc--prop project :kernel-recipe) yc-kernel-recipe))
-           (yc--q (string-join yc--variables "|")))
-   "out=$( (yc_env >/dev/null 2>&1 && cd \"$YC_ROOT\" && \
-bitbake -e \"$RECIPE\" 2>/dev/null) | grep -E \"^(export )?($VARS)=\" )
-get() { printf '%s\\n' \"$out\" | sed -n \"s/^\\(export \\)\\{0,1\\}$1=\\\"\\(.*\\)\\\"\\$/\\2/p\" | head -1; }
-if [ -n \"$(get STAGING_KERNEL_DIR)\" ]; then
-  echo '@@yc-source bitbake'
-else
-  echo '@@yc-source fallback'
-  T=$(ls -d \"$YC_ROOT\"/tmp \"$YC_ROOT\"/tmp-* 2>/dev/null | head -1)
-  S=$(ls -d \"$T\"/work-shared/*/kernel-source 2>/dev/null | head -1)
-  A=$(dirname \"$S\")/kernel-build-artifacts
-  V=$(ls -d \"$T\"/work/*/*/*/*/vmlinux 2>/dev/null | head -1)
-  B=$(dirname \"$V\"); W=$(dirname \"$B\")
-  O=$(ls \"$W\"/recipe-sysroot-native/usr/bin/*/*-objdump \
-\"$T\"/sysroots-components/*/binutils-cross-*/usr/bin/*/*-objdump 2>/dev/null | head -1)
-  P=$(basename \"$O\"); P=${P%objdump}
-  out=\"STAGING_KERNEL_DIR=\\\"$S\\\"
-S=\\\"$S\\\"
-STAGING_KERNEL_BUILDDIR=\\\"$A\\\"
-B=\\\"$B\\\"
-WORKDIR=\\\"$W\\\"
-TMPDIR=\\\"$T\\\"
-TOPDIR=\\\"$YC_ROOT\\\"
-MACHINE=\\\"$(basename \"$(dirname \"$S\")\")\\\"
-PV=\\\"$(basename \"$W\")\\\"
-PN=\\\"$(basename \"$(dirname \"$W\")\")\\\"
-MULTIMACH_TARGET_SYS=\\\"$(basename \"$(dirname \"$(dirname \"$W\")\")\")\\\"
-TARGET_PREFIX=\\\"$P\\\"
-STAGING_BINDIR_TOOLCHAIN=\\\"$(dirname \"$O\")\\\"
-DEPLOY_DIR_IMAGE=\\\"$(ls -d \"$T\"/deploy/images/* 2>/dev/null | head -1)\\\"
-KERNEL_VERSION=\\\"$(cat \"$A\"/kernel-abiversion 2>/dev/null)\\\"
-ARCH=\\\"$(sed -n 's,^# Linux/\\([a-z0-9_]*\\) .*,\\1,p' \"$B\"/.config 2>/dev/null | head -1)\\\"\"
-fi
-printf '%s\\n' \"$out\"
-tc=$(get STAGING_BINDIR_TOOLCHAIN); pre=$(get TARGET_PREFIX); tmp=$(get TMPDIR)
-for t in " (string-join yc--cross-tools " ") "; do
-  for c in \"$tc/$pre$t\" \"$tmp\"/sysroots-components/*/binutils-cross-*/usr/bin/*/\"$pre$t\"; do
-    if [ -x \"$c\" ]; then echo \"@@yc-tool $t $c\"; break; fi
-  done
-done
-b=$(get B)
-[ -x \"$b/scripts/dtc/dtc\" ] && echo \"@@yc-tool dtc $b/scripts/dtc/dtc\"
-for t in " (string-join yc--host-tools " ") "; do
-  p=$(command -v $t 2>/dev/null) && echo \"@@yc-tool $t $p\"
-done
-echo \"@@yc-stamp $(stat -c %Y conf/local.conf 2>/dev/null)\"
-"))
+           (yc--q (string-join yc--variables "|"))
+           (yc--q (string-join yc--cross-tools " "))
+           (yc--q (string-join yc--host-tools " ")))
+   (yc--script "discovery")))
 
 (defun yc--parse-variables (output)
   "Parse `bitbake -e' style NAME=\"VALUE\" lines in OUTPUT into an alist."

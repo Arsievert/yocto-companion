@@ -1191,12 +1191,7 @@ metadata: scripts, unit files and patches too."
 
 (defun yc-bitbake--script (project arguments)
   "Shell text that runs bitbake with ARGUMENTS in PROJECT's environment."
-  (concat (yc--script-head project)
-          (yc--env-function project)
-          "yc_env >/dev/null 2>&1 || { echo 'ERROR: cannot set up the \
-bitbake environment'; exit 1; }
-cd \"$YC_ROOT\"\n"
-          arguments "\n"))
+  (concat (yc--bitbake-preamble project t) arguments "\n"))
 
 (defun yc-bitbake--tasks (project recipe)
   "Task names to offer for RECIPE, without the do_ prefix."

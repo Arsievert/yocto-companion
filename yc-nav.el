@@ -278,9 +278,11 @@ RET on a compatible string visits the driver that binds to it."
                        dtbs nil t nil nil default))))
 
 (defun yc-nav--decompile (project dtb callback)
-  "Decompile DTB (a name from `yc-dtbs') and call CALLBACK in its buffer."
+  "Decompile DTB (a name from `yc-dtbs') and call CALLBACK in its buffer.
+The buffer belongs to PROJECT: another build of the same machine has a
+device tree of the same name."
   (let ((path (or (cdr (assoc dtb (yc-dtbs project))) dtb))
-        (buffer (get-buffer-create (format "*yc-dts: %s*" dtb))))
+        (buffer (get-buffer-create (format "*yc-dts: %s <%s>*" dtb project))))
     (if (> (buffer-size buffer) 0)
         (with-current-buffer buffer (funcall callback))
       (message "Decompiling %s..." dtb)
@@ -740,6 +742,11 @@ SEARCH-DIRS are remote directories that relative names in it may refer to."
             (mapcar #'directory-file-name
                     (split-string (cdr (assoc "dirs" sections)) "\n" t))))))
 
+(defun yc-nav--task-logs-script (workdir)
+  "Shell text listing the task logs and source directories of WORKDIR."
+  (concat (format "WORKDIR=%s\n" (yc--q workdir))
+          (yc--script "task-logs")))
+
 ;;;###autoload
 (defun yc-recipe-log (workdir)
   "Visit a task log of the recipe built in WORKDIR, newest first.
@@ -750,14 +757,7 @@ Interactively, pick the recipe and then the task."
          (parsed (yc-nav--parse-task-logs
                   (cdr (yc--call
                         project
-                        (format "W=%s
-cd \"$W/temp\" 2>/dev/null || exit 0
-echo '@@yc-section logs'
-ls -tL 2>/dev/null | grep -E '^log\\.do_[A-Za-z0-9_]+$'
-echo '@@yc-section dirs'
-ls -d \"$W\"/sources/*/ \"$W\"/*build*/ \"$W\"/git/ 2>/dev/null
-echo '@@yc-section end'"
-                                (yc--q workdir))))))
+                        (yc-nav--task-logs-script workdir)))))
          (logs (car parsed))
          (pn (file-name-nondirectory
               (directory-file-name (file-name-directory workdir)))))
