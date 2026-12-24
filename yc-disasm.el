@@ -120,7 +120,7 @@ switches it."
   "A line that ends the source text objdump prints under an annotation.")
 
 (defconst yc-disasm--comment-regexp "^[ \t]*\\(?:/\\*\\|\\*/\\|\\*[ \t]\\|\\*$\\|//\\)"
-  "A source line that is (part of) a comment and nothing else.")
+  "A source line that holds only a comment, or part of one.")
 
 (defun yc-disasm--source-line (text where)
   "Insert source line TEXT, which belongs to WHERE, a cons (PATH . LINE)."
@@ -136,12 +136,14 @@ The file:line and FUNCTION(): lines are removed.  Their content is kept
 as the text property `yc-disasm-where', a cons (PATH . LINE), on the
 lines they apply to, so every line still links to its source.
 
-Of the source text objdump prints under a file:line, the last line is
-the one the instructions come from; the lines above it are context.
-Blank lines, comments and the end of the previous function are dropped
-from the context.  objdump prints a source line only the first time it
-comes up.  Here it is shown again each time the instructions return to
-it, so code never appears under the wrong line."
+objdump prints source text under each file:line.  The last line of that
+text produced the instructions; the lines above it are context.  Blank
+lines, comments and the end of the previous function are dropped from
+the context.
+
+objdump prints a source line only once.  Here the line is shown again
+each time the instructions return to it, so code never appears under
+the wrong line."
   (goto-char (point-min))
   (skip-chars-forward "\n")
   (delete-region (point-min) (point))
@@ -272,8 +274,8 @@ SUFFIX is matched against the end of the source path."
         (let ((offset (plist-get context :offset))
               (src (plist-get context :source)))
           (cond (offset
-                 ;; Pick the clone whose range holds the offset; the first
-                 ;; one is right in all but pathological cases.
+                 ;; Pick the clone whose range holds the offset.  This is
+                 ;; almost always the first one.
                  (dolist (s (reverse symbols))
                    (unless position
                      (setq position
@@ -290,8 +292,8 @@ SUFFIX is matched against the end of the source path."
     (cond ((and (plist-get context :source) nodebug)
            (message "%s" (yc--no-debug-info-message project name)))
           ((and (plist-get context :source) (not position))
-           (message "No instructions are attributed to that line \
-(optimised away or folded into another line)"))
+           (message "No instructions come from that line \
+(optimised away or merged into another line)"))
           ((and (plist-get context :offset) (not position))
            (message "Offset +0x%x is outside %s" (plist-get context :offset)
                     symbol)))

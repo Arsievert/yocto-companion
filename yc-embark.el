@@ -26,7 +26,7 @@
 ;; finder (ahead of embark's generic identifier finder), an action
 ;; keymap and a default action for `embark-dwim'.  The completion
 ;; commands tag their candidates with the same categories, so the
-;; actions also work in the minibuffer and `embark-export' on modules
+;; actions also work in the minibuffer.  `embark-export' on modules
 ;; gives a list buffer.
 ;;
 ;; This file is loaded by yocto-companion.el once embark is loaded, and
@@ -139,9 +139,8 @@
 ;;;; Actions that take the target as a string
 
 ;; Embark passes its target as the answer to a command's first prompt,
-;; but the recipe commands do not prompt when the buffer already
-;; suggests a recipe.  These wrappers always prompt, so they act on the
-;; target.
+;; but the recipe commands do not prompt when the buffer already has a
+;; recipe.  These wrappers always prompt, so they act on the target.
 
 (defun yc-embark-recipe-info (recipe)
   "Show the overview of RECIPE."

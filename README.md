@@ -218,8 +218,7 @@ matching actions, and `embark-dwim` runs the default one. Recipes, variables,
 tasks, packages, image files and units are tagged in the pickers too, so from
 the recipe prompt `embark-act` reaches the overview, a variable, a task, the
 work directory or a log. C identifiers gain `D` (disassemble), `X`
-(exporting module), `G` (definition) and `T` (struct layout). The pickers tag
-their candidates, so the same actions work in the minibuffer.
+(exporting module), `G` (definition) and `T` (struct layout).
 
 ## Files
 

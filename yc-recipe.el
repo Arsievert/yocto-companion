@@ -146,8 +146,8 @@ fetches it again.  With CACHED-ONLY, return nil rather than run bitbake."
 
 (defun yc-recipe--value-at (pos)
   "Return the value assigned on the line at POS, or nil if it is not one.
-bitbake writes a value that has newlines in it over several lines, each
-but the last ending in a backslash."
+bitbake splits a value with newlines over several lines.  Every line
+but the last ends in a backslash."
   (save-excursion
     (goto-char pos)
     (when (looking-at "\\(?:export \\)?[^=\n\"]+=\"")
@@ -171,8 +171,8 @@ but the last ending in a backslash."
     (let ((pos (gethash variable yc-recipe--env-index)))
       (when pos
         (let ((value (yc-recipe--value-at (yc-recipe--block-end pos))))
-          ;; The line after a history is the assignment of that same
-          ;; variable, unless the variable ended up unset.
+          ;; The line after a history assigns the variable, unless the
+          ;; variable ended up unset.
           (and value
                (save-excursion
                  (goto-char (yc-recipe--block-end pos))
@@ -249,8 +249,8 @@ first.  :pre is the value before ${...} expansion."
   (split-string (or (yc-recipe--get buffer "OVERRIDES") "") ":" t))
 
 (defun yc-recipe--override-note (override overrides packages)
-  "Say what naming OVERRIDE means given active OVERRIDES and PACKAGES.
-Return nil if it is simply an active override."
+  "Return a note about OVERRIDE, given active OVERRIDES and PACKAGES.
+Return nil if OVERRIDE is active."
   (cond ((member override overrides) nil)
         ((member override packages) "package-specific")
         (t (format "NOT ACTIVE: %s is not in OVERRIDES" override))))
@@ -270,8 +270,7 @@ Return nil if it is simply an active override."
 
 (defun yc-recipe--function-body (buffer name)
   "Return (TEXT PYTHON ORIGIN) for function NAME in environment BUFFER.
-ORIGIN is (FILE . LINE) where bitbake says the function was defined, if
-it says so, and nil otherwise."
+ORIGIN is the (FILE . LINE) bitbake reports for the definition, or nil."
   (let ((entry (assoc name (yc-recipe--functions buffer))))
     (when entry
       (with-current-buffer buffer
@@ -305,9 +304,9 @@ it says so, and nil otherwise."
 
 (defun yc-recipe--read (project &optional prompt)
   "Return the recipe a command should act on.
-In a recipe file, a bbappend, a work directory or a view of a recipe,
-that is this recipe, unless a prefix argument is given.  Anywhere else,
-ask with PROMPT."
+Use the recipe of the current buffer: a recipe file, a bbappend, a work
+directory or a recipe view.  Ask with PROMPT if there is none, or if a
+prefix argument is given."
   (let ((here (or yc-view-recipe (yc-nav--context-recipe))))
     (if (and here (not current-prefix-arg))
         (progn (setq yc-last-recipe (cons project here)) here)
@@ -597,8 +596,8 @@ Return the hits as lists of (FILE LINE TEXT), in the order of FILES."
 
 (defun yc-recipe--piece (text name)
   "Describe TEXT, a line that defines or changes function NAME.
-Return (KIND . OVERRIDES): what the line does, and the overrides it is
-conditional on."
+Return (KIND . OVERRIDES): what the line does, and the overrides it
+depends on."
   (cond
    ((string-match "\\`\\(addtask\\|deltask\\)" text)
     (list (match-string 1 text)))
@@ -720,8 +719,8 @@ script and log of its last run."
 
 (defun yc-recipe--src-uri (value)
   "Split SRC_URI VALUE into a list of (URI NAME).
-NAME is the path of a file:// entry, without parameters, and nil for
-anything fetched from elsewhere."
+NAME is the path of a file:// entry, without parameters.  It is nil for
+any other entry."
   (mapcar (lambda (uri)
             (list uri
                   (and (string-match "\\`file://\\([^;]+\\)" uri)
@@ -834,7 +833,7 @@ file this way."
     "INITSCRIPT_NAME" "USERADD_PARAM:%s" "COMPATIBLE_MACHINE"
     "PACKAGE_ARCH" "IMAGE_INSTALL" "IMAGE_FEATURES" "IMAGE_FSTYPES"
     "ROOTFS_POSTPROCESS_COMMAND")
-  "Variables worth a line in the overview; %s stands for the recipe name.")
+  "Variables shown in the overview; %s stands for the recipe name.")
 
 (defun yc-recipe--config-files (buffer)
   "Files named in the include history at the top of environment BUFFER.
@@ -860,7 +859,7 @@ The configuration and the global classes are left out."
                   (yc-recipe--included project buffer))))
 
 (defun yc-recipe--info-script (buffer recipe own)
-  "Shell text gathering what the overview of RECIPE shows beyond BUFFER.
+  "Shell text that collects what the overview of RECIPE needs beyond BUFFER.
 OWN is the list of files that may belong to the recipe."
   (let ((get (lambda (name) (or (yc-recipe--get buffer name) ""))))
     (concat
@@ -1096,7 +1095,7 @@ The buffer lists every variable with its history, then every function."
 (defun yc-layers-show (project)
   "List the layers of PROJECT with their priorities, and shadowed recipes.
 A recipe that exists in two layers is built from the layer with the
-higher priority; the other copy is silently ignored."
+higher priority; the other copy is ignored."
   (interactive (list (yc-current-project)))
   (let ((layers (yc-layers project))
         (overlayed (yc--cache-get project 'overlayed)))
@@ -1135,11 +1134,12 @@ higher priority; the other copy is silently ignored."
 ;;;###autoload
 (defun yc-layers-grep (pattern &optional everything)
   "Search the metadata of every layer for PATTERN.
-With consult this is `consult-grep' across the layers, limited to
-recipes, bbappends, classes, includes and configuration; without it,
-PATTERN is an extended regexp and the hits are shown through xref.  With
-a prefix argument (EVERYTHING) all files are searched, not only
-metadata: scripts, unit files and patches too."
+With consult, run `consult-grep' across the layers.  Without it,
+PATTERN is an extended regexp and the hits are shown through xref.
+
+Only recipes, bbappends, classes, includes and configuration are
+searched.  With a prefix argument (EVERYTHING), every file is searched:
+scripts, unit files and patches too."
   (interactive
    (list (let ((default (or (and (use-region-p)
                                  (buffer-substring-no-properties

@@ -20,12 +20,12 @@
 
 ;;; Commentary:
 
-;; The base every other file of yocto-companion builds on:
+;; The base for every other file of yocto-companion:
 ;;
 ;;   projects     the registry, and which project a buffer belongs to
 ;;   remote       TRAMP paths, reachability, and running shell scripts
 ;;   environment  shell text that enters a project's bitbake environment
-;;   cache        the local store for what the remote was asked
+;;   cache        local copies of what the remote reported
 ;;   discovery    the variables and tools `bitbake -e' reports for the
 ;;                kernel recipe
 
@@ -47,14 +47,14 @@ PLIST keys:
   :init            Shell command that sets up the bitbake environment,
                    run from :root.  Default: `yc-init-command'.
   :kernel-recipe   Recipe to query.  Default: `yc-kernel-recipe'.
-  :vars            Alist of (\"NAME\" . \"VALUE\") overriding anything
-                   discovery found.  Besides the bitbake variables this
-                   takes OBJDUMP, NM, ADDR2LINE, READELF, DTC, PAHOLE,
-                   GDB and CLANGD as absolute remote paths.
+  :vars            Alist of (\"NAME\" . \"VALUE\") that overrides
+                   discovered values.  Also sets tool paths: OBJDUMP,
+                   NM, ADDR2LINE, READELF, DTC, PAHOLE, GDB and CLANGD,
+                   as absolute remote paths.
   :module-dirs     Extra remote directories to search for .ko files.
 
-Projects added interactively with `yc-project-add' are kept separately
-in `yc-cache-directory' and merged with this list."
+Projects added with `yc-project-add' are saved in `yc-cache-directory'
+and merged with this list."
   :type '(alist :key-type string :value-type plist))
 
 (defcustom yc-default-project nil
@@ -72,9 +72,9 @@ The bitbake environment scripts need bash."
 
 (defcustom yc-init-command nil
   "Shell command that sets up the bitbake environment, run from the root.
-When nil it is worked out on the remote: `./init-build-env' if the build
-directory has one (bitbake-setup), otherwise the `oe-init-build-env'
-found next to a layer listed in conf/bblayers.conf."
+When nil, the remote is searched: `./init-build-env' in the build
+directory (bitbake-setup), else an `oe-init-build-env' in or above a
+layer listed in conf/bblayers.conf."
   :type '(choice (const :tag "Detect" nil) string))
 
 (defcustom yc-kernel-recipe "virtual/kernel"
@@ -170,9 +170,9 @@ Views, disassemblies, symbol tables and decompiled device trees set it.")
 
 (defun yc--buffer-project ()
   "Project the current buffer belongs to, if any.
-That is the project whose build directory contains the buffer's file,
-or else one whose layers do.  Layers are read from the cache, so this
-never contacts the remote."
+The buffer's directory is matched against each build directory, then
+against each project's layers.  Layers come from the cache; the remote
+is not contacted."
   (let ((dir (expand-file-name default-directory))
         (all (yc--projects)))
     (car (or (cl-find-if (lambda (p)
@@ -208,7 +208,7 @@ never contacts the remote."
 
 (defun yc-current-project (&optional no-prompt)
   "Return the current project's name, asking if there is no obvious one.
-A buffer yocto-companion drew for a project answers with that project.
+A buffer drawn for a project uses that project.
 With NO-PROMPT, return nil instead of asking or signalling an error."
   (let ((current (plist-get (yc--registry) :current))
         (all (yc--projects)))
@@ -275,7 +275,7 @@ becomes the current one."
 
 (defvar yc-refresh-functions nil
   "Functions called with a project when `yc-refresh' starts.
-Each drops what its file keeps in buffers for that project.")
+Each one kills the buffers its file keeps for that project.")
 
 ;;;; Remote paths and reachability
 
@@ -327,7 +327,7 @@ Each drops what its file keeps in buffers for that project.")
            (string-match-p "true" (buffer-string))))))
 
 (defun yc--ensure-reachable (project)
-  "Fail fast, without entering TRAMP, if PROJECT's container is down."
+  "Signal an error if PROJECT's container is down, before TRAMP connects."
   (let ((root (yc-project-root project))
         (container (yc--container project)))
     (when (and container
@@ -355,13 +355,13 @@ Each drops what its file keeps in buffers for that project.")
                   (ignore-errors (process-file "ssh" nil t nil "-G" host))
                   (goto-char (point-min))
                   (re-search-forward "^controlmaster \\(auto\\|yes\\)" nil t))
-          (format "ssh to %s has no connection sharing; every command pays \
-for a new login.  Set ControlMaster/ControlPath/ControlPersist for it in \
+          (format "ssh to %s has no connection sharing, so every command logs \
+in again.  Set ControlMaster/ControlPath/ControlPersist for it in \
 ~/.ssh/config, or leave `tramp-use-connection-share' at t." host))))))
 
 (defun yc--clean-path (path)
   "Absolute remote PATH without \"..\" components or a trailing slash.
-This is the form the path has in the name of a visited file."
+Visited file names use this form."
   (directory-file-name (expand-file-name path "/")))
 
 (defun yc-visit-remote (project path &optional line)
@@ -468,10 +468,10 @@ echo \"$f\"; done"
 
 (defmacro yc--embed-script (name)
   "Expand to the text of scripts/NAME.sh.
-The file is read when this is compiled, so the compiled package holds
-the scripts and looks for nothing when it runs.  The directory is the
-one this file really is in: package managers build in a directory of
-links to the Lisp files, and that directory has no scripts."
+The file is read at compile time, so the compiled package needs no
+script files at run time.  The path is resolved from the real location
+of this file: package managers compile in a directory of symlinks,
+which has no scripts."
   (let* ((lisp (file-truename (or (macroexp-file-name) buffer-file-name)))
          (file (expand-file-name (concat "scripts/" name ".sh")
                                  (file-name-directory lisp))))
@@ -489,9 +489,8 @@ links to the Lisp files, and that directory has no scripts."
                      "oops" "image-index" "pkgdata-find" "mentions"
                      "clangd" "layers" "recipes" "task-logs")
   "Alist of (NAME . TEXT) of the shell scripts kept as files.
-The longer scripts are files of their own so that they read as shell,
-without the quoting a Lisp string needs.  Each says at its top which
-variables the Lisp sets before it.")
+Long scripts are kept as files, so they need no Lisp string quoting.
+Each file lists at its top the variables the Lisp sets first.")
 
 (defun yc--script (name)
   "The text of scripts/NAME.sh."
@@ -500,11 +499,9 @@ variables the Lisp sets before it.")
 
 (defun yc--env-function (project)
   "Shell text defining yc_env, which sets up the bitbake environment.
-The setup command runs with the root as its first positional parameter,
-which is the build directory `oe-init-build-env' takes when it is
-sourced without arguments.  Afterwards the environment is pinned to the
-root: BUILDDIR and its entry in BBPATH name the root, and so does the
-working directory."
+The setup command gets the root as $1, which `oe-init-build-env' uses
+as the build directory.  Afterwards BUILDDIR, its entry in BBPATH and
+the working directory are set to the root."
   (let ((init (or (yc--prop project :init) yc-init-command)))
     (concat
      (yc--script "env")
@@ -546,9 +543,9 @@ compilation buffer: the script prints an error line and fails."
 
 (defun yc--cache-get (project kind &optional default)
   "Return index KIND for PROJECT from memory or disk.
-Return DEFAULT if it was never stored or its file is damaged.  An index
-can be empty (a kernel without modules), so callers that build a missing
-index pass a DEFAULT other than nil."
+Return DEFAULT if it was never stored or its file is damaged.  A stored
+index can be nil (a kernel without modules).  To tell missing from
+empty, pass a non-nil DEFAULT."
   (let* ((key (cons (yc-project-root project) kind))
          (hit (gethash key yc--memory 'yc--none)))
     (if (not (eq hit 'yc--none))
@@ -564,8 +561,8 @@ index pass a DEFAULT other than nil."
 
 (defun yc--cache-put (project kind data &optional transient)
   "Store DATA as index KIND for PROJECT and return it.
-With TRANSIENT, keep it for this session only and drop any saved copy,
-so that the next session builds it again."
+With TRANSIENT, keep it in memory only and delete any saved copy.  The
+next session builds it again."
   (puthash (cons (yc-project-root project) kind) data yc--memory)
   (let ((file (yc--cache-file project kind)))
     (if (not transient)

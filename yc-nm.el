@@ -22,19 +22,18 @@
 
 ;; Runs the cross `nm -n -S' on a module or vmlinux and lists the
 ;; symbols in a table: address, size, type letter and name.  The table
-;; sorts by any column, so the largest functions and objects are one
-;; key away.  From a row, a function goes to its disassembly and an
-;; undefined symbol to the module that exports it.
+;; sorts by any column; sort by size to find the largest symbols.  On a
+;; row, a function leads to its disassembly and an undefined symbol to
+;; the module that exports it.
 ;;
 ;; A regexp limits the list to matching names.  It is applied on the
 ;; remote side, so only the matching lines of vmlinux's table are
 ;; transferred.
 ;;
 ;; `yc-module-imports' lists the symbols a module uses: its undefined
-;; symbols, each looked up in the index of Module.symvers for the
-;; object that exports it and the kind of export (EXPORT_SYMBOL or
-;; EXPORT_SYMBOL_GPL).  GPL-only symbols are marked when the module's
-;; own license does not allow it to use them.
+;; symbols.  Module.symvers gives the object that exports each one and
+;; the kind of export (EXPORT_SYMBOL or EXPORT_SYMBOL_GPL).  A GPL-only
+;; symbol is marked when the module's license may not use it.
 
 ;;; Code:
 
@@ -53,7 +52,7 @@ Its keys are :project, :module (a name) and :regexp.")
   "\\`\\(?:\\([0-9a-f]+\\)\\(?: \\([0-9a-f]\\{8,\\}\\)\\)?\\)? +\
 \\([A-Za-z?]\\) \\([^ \t]+\\)\\'"
   "A line of nm -S output: address, size, type letter and name.
-An undefined symbol has no address; a symbol without a size has none.")
+An undefined symbol has no address.  The size is optional.")
 
 (defun yc-nm--parse (output)
   "Return the symbols in nm -S OUTPUT, in order.
@@ -165,7 +164,7 @@ REGEXP, if non-nil, keeps the symbols whose name matches it."
                     (yc--q (yc-tool project "nm"))
                     (yc--q (plist-get module :path)))))
     (if regexp
-        ;; What nm reports on stderr goes around the filter.
+        ;; nm's stderr bypasses the filter.
         (format "{ %s 2>&3 | YC_RE=%s awk '$NF ~ ENVIRON[\"YC_RE\"]'; } 3>&1"
                 nm (yc--q regexp))
       (concat nm " 2>&1"))))
@@ -210,7 +209,7 @@ REGEXP, if non-nil, keeps the symbols whose name matches it."
 
 (defun yc-nm--read-regexp (module &optional default)
   "Read a regexp for the symbol names of MODULE, a name.
-Return nil for an empty answer, which stands for every symbol."
+Return nil for empty input, which means every symbol."
   (let ((regexp (read-string
                  (format-prompt "Symbols of %s matching (awk regexp)" default
                                 module)
@@ -227,7 +226,7 @@ give a regexp"))
 (defun yc-nm (module &optional regexp project)
   "List the symbols of MODULE (a name, or \"vmlinux\") with nm.
 REGEXP, in awk syntax, keeps the symbols whose name matches it.
-Interactively it is read with a prefix argument, and always for
+Interactively, REGEXP is read with a prefix argument, and always for
 vmlinux."
   (interactive
    (let* ((project (yc-current-project))
@@ -301,7 +300,7 @@ Its keys are :project and :module (a name).")
 (defconst yc-imports--gpl-licenses
   '("GPL" "GPL v2" "GPL and additional rights"
     "Dual BSD/GPL" "Dual MIT/GPL" "Dual MPL/GPL")
-  "MODULE_LICENSE values the kernel lets use EXPORT_SYMBOL_GPL symbols.")
+  "MODULE_LICENSE values that may use EXPORT_SYMBOL_GPL symbols.")
 
 (defun yc-imports--resolve (symbols table)
   "Return the undefined SYMBOLS with their exports looked up in TABLE.

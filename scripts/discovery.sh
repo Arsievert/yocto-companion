@@ -23,7 +23,7 @@ var() { printf '%s="%s"\n' "$1" "$2"; }
 if [ -n "$(get STAGING_KERNEL_DIR)" ]; then
   echo '@@yc-source bitbake'
 else
-  # No bitbake environment: work the same values out from the layout of
+  # No bitbake environment: derive the same values from the layout of
   # the build directory.
   echo '@@yc-source fallback'
   tmpdir=$(ls -d "$YC_ROOT"/tmp "$YC_ROOT"/tmp-* 2>/dev/null | head -1)

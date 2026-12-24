@@ -33,9 +33,8 @@
 ;; device trees and their drivers, modules and their symbols, and
 ;; machine code or a stack trace and its source.
 ;;
-;; This file loads the base files and holds what spans them: refreshing
-;; a project, the summary of what was resolved for it, and the command
-;; map.
+;; This file loads the base files.  It also defines `yc-refresh',
+;; `yc-project-info' and the command map.
 ;;
 ;;   yc-core.el     projects, remote commands, the local cache, and
 ;;                  discovery of the build's layout and toolchain
@@ -95,8 +94,7 @@ Run this after a rebuild."
   (run-hook-with-args 'yc-refresh-functions project)
   (message "yocto-companion: refreshing %s in the background..." project)
   (let ((step (lambda (function)
-                ;; A step that fails reports which refresh stopped, and
-                ;; why.
+                ;; Report a failed step: which refresh stopped, and why.
                 (lambda (_rc out)
                   (condition-case-unless-debug err
                       (funcall function out)
@@ -273,7 +271,7 @@ lines, only symbols and disassembly"))))
 (autoload 'yc-menu "yc-menu" nil t)
 (autoload 'yc-guide "yc-menu" nil t)
 
-;; Functions the files call in one another.
+;; Functions called across files.
 (autoload 'yc-oops-frame-at-point "yc-oops")
 (autoload 'yc-disasm--run "yc-disasm")
 (autoload 'yc-disasm--function-at-point "yc-disasm")

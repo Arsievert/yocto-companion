@@ -68,8 +68,8 @@ One remote command per session."
 
 (defun yc-image-current (project)
   "The image of PROJECT that the image commands use.
-That is the only one built, or the one chosen with `yc-image-select';
-otherwise the user is asked."
+Use the one chosen with `yc-image-select', or the only one built.
+Otherwise ask."
   (let ((images (or (yc-image--list project)
                     (user-error "No image has been built in %s: there is no \
 rootfs under %s/work" project (yc-var project "TMPDIR"))))
@@ -260,10 +260,11 @@ Uses the saved index only; return nil if there is none yet."
 
 (defun yc-image--chains (index tables target)
   "Return the dependency chains that pull TARGET into the image of INDEX.
-Each is a list of (PACKAGE . KIND) from something the image asks for down
-to TARGET.  KIND is `root' for the first package; for the others it is
-how the package before pulled it in, `depends' or `recommends'.  Only
-the shortest chain from each root is returned, shortest first."
+Each chain is a list of (PACKAGE . KIND).  It starts at a package the
+image asks for and ends at TARGET.  KIND is `root' for the first
+package.  For the others it is `depends' or `recommends': how the
+previous package pulled it in.  Only the shortest chain from each root
+is returned, shortest first."
   (let ((resolve (plist-get tables :resolve))
         (package (plist-get tables :package))
         chains)
@@ -322,7 +323,8 @@ the shortest chain from each root is returned, shortest first."
 
 (defun yc-image--redraw (project index function)
   "Return a redraw function for a view of the image of INDEX.
-It calls FUNCTION; asked to fetch again, it drops the saved index first."
+It calls FUNCTION.  When asked to fetch again, it first drops the saved
+index."
   (lambda (again)
     (when again
       (yc--cache-drop project (yc-image--kind (plist-get index :image))))
@@ -392,19 +394,19 @@ of a file name to search for in every built package."
 
 (defconst yc-unit--regexp
   "\\.\\(?:service\\|socket\\|timer\\|mount\\|automount\\|target\\|path\\|slice\\|swap\\)\\'"
-  "What the name of a systemd unit ends in.")
+  "Regexp for the suffix of a systemd unit name.")
 
 (defconst yc-unit--directory
   "\\`/\\(?:usr/lib\\|etc\\|lib\\)/systemd/system/"
-  "Where system units live in a root filesystem.")
+  "Regexp for the directories that hold system units.")
 
 (defconst yc-unit--pulls "\\.\\(wants\\|requires\\|upholds\\)/"
-  "What ends the name of a directory of symlinks that pull units in.")
+  "Regexp for the suffix of a directory of symlinks that pull units in.")
 
 (defun yc-unit--list (index)
   "Names of the system units in the image described by INDEX.
-These are the unit files, and the instances of templates that a symlink
-enables: an instance has no file of its own."
+These are the unit files, plus the template instances a symlink
+enables.  An instance has no file of its own."
   (let ((file (concat yc-unit--directory "\\([^/]+\\)\\'"))
         (instance (concat yc-unit--directory "[^/]+" yc-unit--pulls
                           "\\([^/@]+@[^/.][^/]*\\)\\'"))
@@ -428,14 +430,17 @@ enables: an instance has no file of its own."
 
 (defun yc-unit--state (index unit)
   "What the root filesystem in INDEX says about UNIT.
-Return a plist: :files are the unit files as (PATH . LINK), :wanted the
-symlinks that pull it in as (PATH KIND TARGET), :aliases other names
-that are links to it, :dropins the files that extend it, and :masked
-non-nil if a link to /dev/null hides it.  For an instance, :template is
-the template that defines it.  A template is never pulled in itself, so
-for a template :wanted has the symlinks that enable its instances, as
-\(PATH KIND TARGET INSTANCE), and :masked-instances names the instances
-that a link to /dev/null hides."
+Return a plist:
+  :files     the unit files, as (PATH . LINK)
+  :wanted    the symlinks that pull it in, as (PATH KIND TARGET)
+  :aliases   other names that link to it
+  :dropins   the files that extend it
+  :masked    the path of a link to /dev/null that hides it, or nil
+  :template  for an instance, the template that defines it
+
+A template is never pulled in itself.  For a template, :wanted lists
+the symlinks that enable its instances, as (PATH KIND TARGET INSTANCE),
+and :masked-instances lists the instances a link to /dev/null hides."
   (let* ((template (and (string-match "\\`\\([^@]+@\\)[^.]+\\(\\..*\\)\\'" unit)
                         (concat (match-string 1 unit) (match-string 2 unit))))
          (instances (and (string-match "\\`\\([^@]+@\\)\\(\\.[^.]+\\)\\'" unit)
@@ -614,8 +619,8 @@ Prints the files called NAME and the metadata lines that mention it."
                     "\n")))
         (unless (or named mentions)
           (insert (propertize
-                   "\n    The recipe does not name this file: it comes out \
-of the upstream source's own install step.\n"
+                   "\n    The recipe does not name this file.  The upstream \
+source's install step puts it there.\n"
                    'face 'shadow)))
         (insert "\n    ")
         (yc-insert-button "do_install"
@@ -685,7 +690,8 @@ ROOTFS_POSTPROCESS_COMMAND.\n")
 
 (defun yc-image--pkgdata-find (project name)
   "Search every built package of PROJECT for a file matching NAME.
-An absolute NAME must be the whole path, anything else a part of it.
+An absolute NAME must match the whole path.  Any other NAME matches
+part of it.
 Return a list of (PACKAGE RECIPE)."
   (let ((out (cdr (yc--call
                    project
@@ -778,7 +784,7 @@ manifest is not installed:\n    nothing the image asks for depends on it.\n"))
                         (let ((name (car link)))
                           (lambda () (yc-package-info name))))
       (setq previous link)))
-  ;; The last edge matters most: it says who asked for this package.
+  ;; The last link shows who asked for this package.
   (when (cdr chain)
     (let* ((parent (car (nth (- (length chain) 2) chain)))
            (entry (cdr (gethash parent (plist-get tables :package))))
@@ -980,9 +986,10 @@ echo '@@yc-section text'\n"
                              #'conf-unix-mode)))
 
 (defun yc-unit--insert-owner (index tables path unit)
-  "Insert who ships PATH, a file to do with UNIT.
-If no package does, name the postinst scripts that mention UNIT (they
-are what enables a unit), or offer to search the layers."
+  "Insert the package that ships PATH, a file that belongs to UNIT.
+If no package ships it, list the postinst scripts that mention UNIT; a
+postinst script is what enables a unit.  If there are none, offer to
+search the layers."
   (let ((owner (gethash path (plist-get tables :owner)))
         (scripts (yc-image--postinst-mentions index unit)))
     (cond

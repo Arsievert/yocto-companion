@@ -4,9 +4,9 @@
 
 # yc_frame INDEX OBJ SYMBOL OFFSET LENGTH MODINFO
 # Print where SYMBOL+OFFSET of OBJ is in the source, as @@yc-frame and
-# @@yc-loc lines tagged with INDEX.  Of several symbols called SYMBOL,
-# the one whose size is LENGTH is meant.  MODINFO 1 adds the module's
-# vermagic and srcversion.
+# @@yc-loc lines tagged with INDEX.  If several symbols are called
+# SYMBOL, the one whose size is LENGTH is used.  MODINFO 1 adds the
+# module's vermagic and srcversion.
 yc_frame() {
   if [ ! -f "$2" ]; then echo "@@yc-frame $1 noobj"; return; fi
   pick=

@@ -4,9 +4,9 @@
 # yc_init_default.  A script calls yc_enter, or yc_env to handle a
 # missing environment itself.
 
-# Set up the environment and pin it to $YC_ROOT.  An init script may
-# choose another build directory; BUILDDIR, its entry in BBPATH and the
-# working directory are made to name the root again.
+# Set up the environment for $YC_ROOT.  An init script may choose
+# another build directory, so reset BUILDDIR, its entry in BBPATH and
+# the working directory to the root.
 yc_env() {
   yc_init "$YC_ROOT" || return
   if [ -n "$BUILDDIR" ] && [ ! "$BUILDDIR" -ef "$YC_ROOT" ]; then
@@ -26,8 +26,8 @@ yc_enter() {
   cd "$YC_ROOT"
 }
 
-# Find an init script without being told: one in the root, or the
-# oe-init-build-env above one of the layers in conf/bblayers.conf.
+# Find an init script: one in the root, or the oe-init-build-env in or
+# above one of the layers in conf/bblayers.conf.
 yc_init_default() {
   if [ -f ./init-build-env ]; then . ./init-build-env; return; fi
   for layer in $(sed "s|\${TOPDIR}|$YC_ROOT|g" conf/bblayers.conf 2>/dev/null \

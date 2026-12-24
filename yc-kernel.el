@@ -24,8 +24,8 @@
 ;;
 ;;   indexes      modules, the .config, Module.symvers and module
 ;;                aliases, built with one remote command and cached
-;;   debug info   the path rewrites that lead from a path in DWARF to
-;;                the file in the build tree
+;;   debug info   rewrites that map a path in DWARF to the file in the
+;;                build tree
 ;;   preamble     shell text shared by the scripts that inspect objects
 
 ;;; Code:
@@ -176,7 +176,7 @@ for this session only" (yc-kernel-build project) project))
 
 (defun yc-module (project name)
   "Return the index entry for module NAME in PROJECT.
-The pseudo-module \"vmlinux\" stands for the kernel image itself."
+The name \"vmlinux\" means the kernel image."
   (if (equal name "vmlinux")
       (list :name "vmlinux" :recipe (yc-var project "PN") :origin 'vmlinux
             :path (concat (yc-kernel-build project) "/vmlinux"))
@@ -330,7 +330,7 @@ MODULE, a module index entry, extends the debug path rewrites."
 ;;;; Locating source files named in debug info
 
 (defun yc--source-candidates (project path &optional module)
-  "Remote paths where debug-info PATH might really live."
+  "Remote paths where the file for debug-info PATH may be."
   (let ((maps (yc--prefix-maps project module))
         result)
     (if (file-name-absolute-p path)
@@ -355,7 +355,7 @@ MODULE, a module index entry, extends the debug path rewrites."
 
 (defun yc--locate-source (project path &optional module)
   "Return the visitable file name for debug-info PATH, or nil.
-Costs one remote command the first time a file is asked for."
+Runs one remote command per file, then remembers the answer."
   (let* ((key (list (yc-project-root project) 'source path
                     (plist-get module :name)))
          (hit (gethash key yc--memory 'none)))

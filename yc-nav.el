@@ -174,7 +174,7 @@ definition above it."
   (interactive (list (yc-nav--read-symbol "Definition of exported symbol")))
   (let* ((project (yc-current-project))
          (owner (or (yc-symbol-module project symbol)
-                    (user-error "%s is not exported; nothing to go on" symbol)))
+                    (user-error "%s is not exported, so it cannot be found" symbol)))
          (ksrc (yc-kernel-source project))
          (dir (cond ((equal owner "vmlinux") ksrc)
                     ((file-name-absolute-p owner) (file-name-directory owner))
@@ -279,8 +279,8 @@ RET on a compatible string visits the driver that binds to it."
 
 (defun yc-nav--decompile (project dtb callback)
   "Decompile DTB (a name from `yc-dtbs') and call CALLBACK in its buffer.
-The buffer belongs to PROJECT: another build of the same machine has a
-device tree of the same name."
+The buffer name includes PROJECT, because two builds can have a device
+tree of the same name."
   (let ((path (or (cdr (assoc dtb (yc-dtbs project))) dtb))
         (buffer (get-buffer-create (format "*yc-dts: %s <%s>*" dtb project))))
     (if (> (buffer-size buffer) 0)
@@ -324,7 +324,7 @@ With a prefix argument, always ask which one."
 
 (defconst yc-compatible-regexp
   "\\`[A-Za-z0-9][A-Za-z0-9_.+-]*,[A-Za-z0-9_.+,-]+\\'"
-  "What a device tree compatible string looks like: vendor,device.")
+  "Regexp for a device tree compatible string: vendor,device.")
 
 (defun yc-compatible-at-point ()
   "Return the compatible string at point, or nil."
@@ -364,7 +364,7 @@ With a prefix argument, always ask which one."
 ;;;###autoload
 (defun yc-compatible-driver (compatible)
   "Visit the driver that binds to device tree COMPATIBLE string.
-Only drivers that were actually compiled in this build are offered."
+Only drivers compiled in this build are offered."
   (interactive (list (yc-nav--read-compatible (yc-current-project))))
   (let* ((project (yc-current-project))
          (modules (yc-compatible-modules project compatible))
@@ -456,13 +456,13 @@ VERSIONS is a list of (FILE . APPENDS)."
 
 (defvar yc-last-recipe nil
   "The recipe most recently named in a command, as (PROJECT . PN).
-Used as the default when the buffer does not suggest a recipe.")
+The default when the buffer has no recipe.")
 
 (defun yc-context-recipe (&optional project)
-  "The recipe the current buffer suggests, else the last one used.
-A recipe file or bbappend suggests its own recipe, a file in a work
-directory the recipe built there, and a yocto-companion view the recipe
-it shows.  PROJECT limits the fallback to a recipe of that project."
+  "Return the recipe of the current buffer, else the last one used.
+The buffer's recipe is the one a view shows, the one a recipe file or
+bbappend belongs to, or the one built in the buffer's work directory.
+With PROJECT, the last one used counts only if it is from that project."
   (or yc-view-recipe
       (yc-nav--context-recipe)
       (and (or (null project) (equal (car yc-last-recipe) project))
@@ -487,8 +487,8 @@ it shows.  PROJECT limits the fallback to a recipe of that project."
 (defun yc-read-recipe (project &optional prompt any)
   "Read a recipe name of PROJECT with completion.
 PROMPT defaults to \"Recipe\".  The default is `yc-context-recipe'.
-With ANY, a name that is not in the layers is accepted too: variants
-such as foo-native have no recipe file of their own."
+With ANY, also accept a name that is not in the layers.  Variants such
+as foo-native have no recipe file of their own."
   (let* ((recipes (yc-recipes project))
          (context (yc-context-recipe project))
          (default (and context (or any (assoc context recipes)) context))
@@ -595,8 +595,8 @@ Return an alist of (PN . DIRECTORIES)."
 
 (defun yc-workdirs (project)
   "Recipe work directories that exist in PROJECT's build, as an alist.
-Each element is (PN . DIRECTORIES).  One remote command per session;
-`yc-refresh' makes it look again."
+Each element is (PN . DIRECTORIES).  Runs one remote command per
+session; `yc-refresh' clears the result."
   (let ((key (cons (yc-project-root project) 'workdirs)))
     (or (gethash key yc--memory)
         (let ((out (cdr (yc--call
@@ -680,7 +680,7 @@ task logs (temp/) of a recipe."
   (dired (yc--remote (yc-current-project) (file-name-as-directory workdir))))
 
 (defun yc-nav--log-filename (name)
-  "Make absolute remote-side file NAME from a build log visitable."
+  "Add the TRAMP prefix to NAME, an absolute remote path from a build log."
   (let ((prefix (file-remote-p default-directory)))
     (if (and prefix (file-name-absolute-p name) (not (file-remote-p name)))
         (concat prefix name)
@@ -789,8 +789,7 @@ Without debug info the tools fail with unclear errors."
 
 (defun yc-nav--output-buffer (project name script what &optional mode)
   "Run SCRIPT for PROJECT and show its output in buffer NAME using MODE.
-WHAT names the object being inspected, for the messages shown when it
-has no debug info or the tool printed nothing."
+WHAT names the inspected object in messages."
   (yc--async
    project script
    (lambda (_rc output)
@@ -812,8 +811,7 @@ has no debug info or the tool printed nothing."
 ;;;###autoload
 (defun yc-struct-layout (type module)
   "Show the layout of struct TYPE with pahole, reading MODULE's debug info.
-The object must carry DWARF or BTF, so the kernel has to be built with
-debug info."
+This needs DWARF or BTF, so the kernel must be built with debug info."
   (interactive
    (let ((project (yc-current-project)))
      (list (yc-nav--read-symbol "Struct")

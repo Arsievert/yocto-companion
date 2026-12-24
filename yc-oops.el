@@ -22,13 +22,13 @@
 
 ;; Resolve stack frames of the form `func+0x4c/0x120 [mod]' against the
 ;; unstripped objects of the current project.  `yc-oops-mode' makes the
-;; frames in any buffer (serial console, vterm, a pasted log) actionable,
-;; and `yc-oops-decode-region' annotates a whole backtrace.
+;; frames in any buffer (serial console, vterm, a pasted log) clickable.
+;; `yc-oops-decode-region' annotates a whole backtrace.
 ;;
 ;; The resolver looks the symbol up in the object's own symbol table and
-;; passes symbol address + offset to addr2line.  This is what the
-;; kernel's scripts/faddr2line does, but without bash and awk, and the
-;; address is kept so the instruction can be highlighted.
+;; passes symbol address + offset to addr2line, as the kernel's
+;; scripts/faddr2line does.  The address is kept so the instruction can
+;; be highlighted.
 
 ;;; Code:
 
@@ -94,7 +94,7 @@
         (let* ((frame (car pair))
                (module (cdr pair))
                (path (plist-get module :path))
-               ;; .modinfo is only worth fetching once per module.
+               ;; Fetch .modinfo once per module.
                (modinfo (and (not (eq (plist-get module :origin) 'vmlinux))
                              (not (member path seen)))))
           (push path seen)
@@ -392,7 +392,7 @@ TARGET is the output of `cat /sys/module/MODULE/srcversion' or of
 
 ;;;###autoload
 (define-minor-mode yc-oops-mode
-  "Make kernel stack frames in this buffer actionable.
+  "Make kernel stack frames in this buffer clickable.
 On a frame such as `func+0x4c/0x120 [mod]', RET visits the source line
 and M-RET shows the disassembly with the instruction highlighted."
   :lighter " yc-oops"

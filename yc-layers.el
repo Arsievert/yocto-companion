@@ -21,8 +21,8 @@
 ;;; Commentary:
 
 ;; The layers of a project and the recipes in them, as `bitbake-layers'
-;; reports them.  The answer is cached; `bitbake-layers show-layers' is
-;; asked once per session to see whether it still holds.
+;; reports them.  The result is cached.  `bitbake-layers show-layers'
+;; runs once per session to check that the cache is still valid.
 
 ;;; Code:
 
@@ -140,9 +140,8 @@ version of each recipe first."
       nil)))
 
 (defun yc--layers-changed-p (project)
-  "Check, once per session, whether the saved layers are still the layers.
-`bitbake-layers show-layers' is asked, and its answer is saved when it
-differs from the saved one."
+  "Once per session, return non-nil if the layers differ from the saved ones.
+Runs `bitbake-layers show-layers' and saves the new list when it differs."
   (let ((key (cons (yc-project-root project) 'layers-checked)))
     (unless (gethash key yc--memory)
       (puthash key t yc--memory)
@@ -160,9 +159,8 @@ show-layers)..." project)
 
 (defun yc-recipes (project)
   "Return the recipe index for PROJECT, running bitbake-layers if needed.
-It is needed the first time, and when `bitbake-layers show-layers'
-lists other layers than the saved ones.  If bitbake-layers fails the
-saved index stays in use."
+It runs the first time, and when the layers have changed.  If
+bitbake-layers fails, the saved index is kept."
   (let ((data (yc--cache-get project 'recipes 'yc--none)))
     (if (not (or (eq data 'yc--none) (yc--layers-changed-p project)))
         data
@@ -175,8 +173,7 @@ afterwards)...")
 
 (defun yc-layers (project)
   "Layers of PROJECT as a list of (NAME PATH PRIORITY), in BBLAYERS order.
-They are the layers `bitbake-layers show-layers' lists, asked the first
-time and once in each later session."
+Taken from `bitbake-layers show-layers', which runs once per session."
   (unless (yc--cache-p project 'layers)
     ;; The saved index is from before layers were recorded.  Rebuild it.
     (yc--cache-drop project 'recipes))
@@ -188,11 +185,11 @@ time and once in each later session."
 (defconst yc-layers--globs
   '("*.bb" "*.bbappend" "*.bbclass" "*.inc" "*.conf" "*.cfg" "*.scc" "*.wks"
     "*.wks.in")
-  "The files in a layer that are metadata rather than payload.")
+  "Globs for the metadata files of a layer.")
 
 (defun yc-layers--grep (project regexp &optional everything)
-  "Search the layers of PROJECT for extended REGEXP, as hits.
-The metadata is searched, or every file with EVERYTHING."
+  "Search the layers of PROJECT for extended REGEXP and return the hits.
+Only metadata files are searched, unless EVERYTHING is non-nil."
   (yc--grep
    project
    (format "grep -RnE --exclude-dir=.git %s -- %s %s 2>/dev/null"
@@ -207,8 +204,8 @@ The metadata is searched, or every file with EVERYTHING."
 
 (defun yc--layer-prefix (layer path)
   "The directory of LAYER that remote PATH is under, or nil.
-A symlinked layer also matches by its real path, which is the path a
-file gets when Emacs follows the link."
+A symlinked layer also matches by its real path.  Emacs uses the real
+path once it follows the link."
   (cl-find-if (lambda (dir)
                 (and dir (string-prefix-p (file-name-as-directory dir) path)))
               (list (nth 1 layer) (nth 3 layer))))

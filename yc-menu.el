@@ -23,8 +23,8 @@
 ;; The menu and the guide: two ways to see what yocto-companion can do.
 ;;
 ;; `yc-menu' is a transient menu of every command, grouped by what you
-;; are trying to do.  Its header shows the current project and whatever
-;; is under point that a command could act on.  The keys are the same
+;; are trying to do.  Its header shows the current project and the
+;; thing at point, if a command can act on it.  The keys are the same
 ;; as in `yc-command-map', so the menu also works as a key reference.
 ;;
 ;; `yc-guide' is a buffer with a setup checklist (is there a project, is
@@ -64,7 +64,7 @@
           (t 'no))))
 
 (defun yc-menu--at-point ()
-  "Describe what is under point that a command could use, or nil."
+  "Describe the thing at point that a command can use, or nil."
   (let ((frame (ignore-errors (yc-oops-frame-at-point)))
         (config (ignore-errors (yc-config-at-point)))
         (compatible (ignore-errors (yc-compatible-at-point))))
@@ -315,7 +315,7 @@ conf/local.conf) with %s." (yc-menu--key "P")))
                       (if indexed
                           (format "%d kernel modules indexed" (length modules))
                         "Modules, config and symbols not indexed yet")
-                      "Happens by itself the first time a command needs it.")
+                      "Runs automatically the first time a command needs it.")
       (yc-menu--check (pcase debug ('yes 'ok) ('no 'no) (_ 'unknown))
                       "Kernel built with debug info"
                       (if (eq debug 'no)
@@ -454,7 +454,7 @@ Refresh with "
 run from :root.\n                              Replaces the search for \
 init-build-env and oe-init-build-env.")
   (yc-menu--setting ":kernel-recipe"
-                    "Recipe asked for the kernel's locations.")
+                    "Recipe queried for the kernel's locations.")
   (yc-menu--setting ":module-dirs"
                     "More directories to search for .ko files, added to the \
 work directories.")
@@ -472,8 +472,8 @@ PKGDATA_DIR  STAGING_BINDIR_TOOLCHAIN")
 KERNEL_DEVICETREE\n                              TARGET_PREFIX  \
 MULTIMACH_TARGET_SYS")
   (yc-menu--setting "  layers"
-                    "BBLAYERS, the whole list, for the search for what sets \
-a CONFIG_ option.")
+                    "BBLAYERS, the whole list.  Used to find what sets a \
+CONFIG_ option.")
   (yc-menu--setting "  debug info paths"
                     "KERNEL_CC  DEBUG_PREFIX_MAP  TARGET_DBGSRC_DIR  \
 KERNEL_SRC_PATH")
@@ -540,8 +540,8 @@ keys shown in it, or\nbind `yc-command-map' to a key.\n\n"))
         (insert (propertize "With Embark\n" 'face 'bold)
                 "    embark-act on a stack frame, a CONFIG_ name, a \
 compatible string, a module name,\n    a unit name, a bitbake variable or a \
-path of the image offers the matching actions;\n    embark-dwim does the \
-obvious one.  The same works on candidates in the minibuffer.\n")
+path of the image offers the matching actions;\n    embark-dwim runs the \
+default one.  The same works on candidates in the minibuffer.\n")
         (goto-char (point-min)))
       (pop-to-buffer-same-window (current-buffer)))))
 

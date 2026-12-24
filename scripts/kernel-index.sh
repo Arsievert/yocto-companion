@@ -4,12 +4,12 @@
 #   WORK_BASE   the directory holding the machine's recipe workdirs
 #   EXTRA_DIRS  more directories to search for modules, space-separated
 # Prints @@yc-section NAME lines, each followed by that section's data.
-# The "end" section tells the reader that the script ran to completion.
+# The "end" section shows that the script finished.
 
 echo '@@yc-section modules'
-# Every built .ko, without the copies packaging makes.  Of what is under
-# packages-split only the -dbg packages are kept: their modules are not
-# stripped.
+# Every built .ko, without the copies packaging makes.  Under
+# packages-split, only the -dbg packages are kept: their modules are
+# not stripped.
 modules=$(find "$WORK_BASE" $EXTRA_DIRS \
   \( -type d \( -name image -o -name package -o -name sysroot-destdir \
      -o -name 'recipe-sysroot*' -o -name rootfs -o -name 'pkgdata*' \

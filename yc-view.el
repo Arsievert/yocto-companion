@@ -73,8 +73,8 @@ again and redraws."
 
 (defmacro yc-with-view (name project &rest body)
   "Draw BODY into the view buffer NAME for PROJECT and show it.
-BODY runs with the buffer current, empty and writable, in
-`yc-view-mode' or a mode derived from it if the buffer already is."
+BODY runs with the buffer current, empty and writable.  The buffer is
+put in `yc-view-mode' unless its mode already derives from it."
   (declare (indent 2))
   (let ((buffer (make-symbol "buffer")) (proj (make-symbol "project")))
     `(let ((,buffer (get-buffer-create ,name)) (,proj ,project))

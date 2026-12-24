@@ -4,9 +4,9 @@
 
 ;; ERT tests for the parts that do not need a remote: the parsers, the
 ;; debug-path rewriting, the frame matcher, and the handling of a
-;; recipe's environment and an image's index.  The fixtures were
-;; captured from a real build (kernel 6.12, Yocto "wrynose"), trimmed,
-;; and had machine, layer and path names replaced with placeholders.
+;; recipe's environment and an image's index.  The fixtures come from a
+;; real build (kernel 6.12, Yocto "wrynose").  They were trimmed, and
+;; machine, layer and path names were replaced with placeholders.
 ;;
 ;;   emacs --batch -Q -L . -l test/yc-test.el -f ert-run-tests-batch-and-exit
 
@@ -503,7 +503,7 @@ nm: warning: ignored
     (should (equal (yc--cache-get "t" 'config) '(("CONFIG_A" . "y"))))))
 
 (ert-deftest yc-test-empty-index-is-cached ()
-  "An index that is legitimately empty is not rebuilt on every lookup."
+  "An empty index is cached, not rebuilt on every lookup."
   (yc-test--with-project
     (let ((runs 0))
       (cl-letf (((symbol-function 'yc--call)

@@ -108,8 +108,8 @@ Out-of-tree modules get their own pair next to their sources.  Run it
 again after a rebuild that adds or removes source files."
   (interactive (list (yc-current-project)))
   (unless (yc-tool project "clangd" t)
-    (message "Note: clangd is not installed on the remote side of %s; the \
-compile database will be written, but eglot cannot start until it is"
+    (message "clangd is not installed on the remote side of %s.  The \
+compile database will be written, but eglot needs clangd to start"
              project)
     (sit-for 2))
   (message "Generating compile commands for %s..." project)

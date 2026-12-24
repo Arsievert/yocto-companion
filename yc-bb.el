@@ -153,8 +153,8 @@ bitbake looks next to the including file and then along BBPATH."
 
 (defun yc-bb--variable (project name)
   "Locate what sets variable NAME, as hits.
-With a current recipe that is its history; without one, every
-assignment in the layers."
+With a current recipe, use its history.  Without one, search the layers
+for every assignment."
   (let ((recipe (yc-context-recipe project)))
     (or (and recipe
              (yc-recipe-var-locations project recipe name))
@@ -170,7 +170,7 @@ assignment in the layers."
         (yc-layers--grep project (yc-recipe--task-regexp name)))))
 
 (defun yc-bb--name (project name)
-  "Locate the recipe that NAME, a recipe or a package, comes from, as hits."
+  "Locate the recipe for NAME, a recipe or package name, as hits."
   (let* ((recipes (yc-recipes project))
          (pn (cond ((assoc name recipes) name)
                    ((yc-image--pkgdata-recipe project name))))

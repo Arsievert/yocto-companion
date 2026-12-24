@@ -1,6 +1,6 @@
 # Look for a file name in recipe directories.
 # Read by `yc-image--mentions-script' in yc-image.el, which sets NAME and
-# makes the directories the positional parameters.
+# passes the directories as the positional parameters.
 # Prints the files called NAME, then the metadata lines that mention it.
 
 echo '@@yc-section named'
