@@ -1,3 +1,6 @@
+# Copyright (C) 2026 Austin Sievert
+# SPDX-License-Identifier: GPL-3.0-or-later
+
 # List the recipes and bbappends of the build.
 # Read by `yc--recipes-script' in yc-layers.el, after layers.sh.
 

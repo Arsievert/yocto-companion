@@ -1,3 +1,6 @@
+# Copyright (C) 2026 Austin Sievert
+# SPDX-License-Identifier: GPL-3.0-or-later
+
 # Resolve the frames of a stack trace.
 # Read by `yc-oops--script' in yc-oops.el, after object.sh.  The Lisp
 # appends one call of yc_frame per frame.

@@ -1,3 +1,6 @@
+# Copyright (C) 2026 Austin Sievert
+# SPDX-License-Identifier: GPL-3.0-or-later
+
 # Write compile_commands.json and .clangd for the kernel.
 # Read by `yc-clangd--script' in yc-clangd.el, which sets first:
 #   KSRC           the kernel source directory

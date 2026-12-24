@@ -1,3 +1,6 @@
+# Copyright (C) 2026 Austin Sievert
+# SPDX-License-Identifier: GPL-3.0-or-later
+
 # Search every built package for a file.
 # Read by `yc-image--pkgdata-find' in yc-image.el, which sets first:
 #   PKGDATA  the pkgdata directory of the machine

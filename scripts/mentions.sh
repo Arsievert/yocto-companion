@@ -1,3 +1,6 @@
+# Copyright (C) 2026 Austin Sievert
+# SPDX-License-Identifier: GPL-3.0-or-later
+
 # Look for a file name in recipe directories.
 # Read by `yc-image--mentions-script' in yc-image.el, which sets NAME and
 # passes the directories as the positional parameters.

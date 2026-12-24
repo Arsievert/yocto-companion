@@ -1,3 +1,6 @@
+# Copyright (C) 2026 Austin Sievert
+# SPDX-License-Identifier: GPL-3.0-or-later
+
 # Read what the image index is built from.
 # Read by `yc-image--script' in yc-image.el, which sets first:
 #   WORKDIR  the work directory of the image recipe

@@ -249,3 +249,11 @@ The tests cover the parsers and local logic and need no remote:
 ```sh
 emacs --batch -Q -L . -l test/yc-test.el -f ert-run-tests-batch-and-exit
 ```
+
+## License
+
+Copyright (C) 2026 Austin Sievert
+
+yocto-companion is free software, licensed under the GNU General Public
+License, version 3 or (at your option) any later version. See
+[LICENSE](LICENSE).

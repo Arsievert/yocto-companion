@@ -1,3 +1,6 @@
+# Copyright (C) 2026 Austin Sievert
+# SPDX-License-Identifier: GPL-3.0-or-later
+
 # List the task logs and source directories of a built recipe.
 # Read by `yc-nav--task-logs-script' in yc-nav.el, which sets WORKDIR,
 # the work directory of the recipe.  Logs are listed newest first.

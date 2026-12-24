@@ -1,3 +1,6 @@
+# Copyright (C) 2026 Austin Sievert
+# SPDX-License-Identifier: GPL-3.0-or-later
+
 # List the layers of the build.
 # Read by `yc--layers-script-head' in yc-layers.el, inside the bitbake
 # environment.  Prints what bitbake-layers show-layers prints, then a

@@ -1,3 +1,6 @@
+# Copyright (C) 2026 Austin Sievert
+# SPDX-License-Identifier: GPL-3.0-or-later
+
 # List what the kernel indexes are built from.
 # Read by `yc--index-script' in yc-kernel.el, which sets first:
 #   KBUILD      the kernel build directory

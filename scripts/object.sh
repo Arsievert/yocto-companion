@@ -1,3 +1,6 @@
+# Copyright (C) 2026 Austin Sievert
+# SPDX-License-Identifier: GPL-3.0-or-later
+
 # Helpers for everything that inspects vmlinux or a module.
 # Read by `yc--object-preamble' in yc-kernel.el, which sets first:
 #   OBJDUMP READELF ADDR2LINE NM  the cross tools

@@ -1,3 +1,6 @@
+# Copyright (C) 2026 Austin Sievert
+# SPDX-License-Identifier: GPL-3.0-or-later
+
 # Find the kernel, the cross tools and the host tools of a build.
 # Read by `yc--discovery-script' in yc-core.el, which sets first:
 #   YC_ROOT      the build directory (also the working directory)

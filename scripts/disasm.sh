@@ -1,3 +1,6 @@
+# Copyright (C) 2026 Austin Sievert
+# SPDX-License-Identifier: GPL-3.0-or-later
+
 # Disassemble one function of an object.
 # Read by `yc-disasm--script' in yc-disasm.el, after object.sh, with:
 #   obj    the object file

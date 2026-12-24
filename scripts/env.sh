@@ -1,3 +1,6 @@
+# Copyright (C) 2026 Austin Sievert
+# SPDX-License-Identifier: GPL-3.0-or-later
+
 # Shell functions that enter the bitbake environment of the build in
 # $YC_ROOT.  Read by `yc--env-function' in yc-core.el, which appends the
 # definition of yc_init: either the project's :init command or a call to
