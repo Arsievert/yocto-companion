@@ -17,7 +17,7 @@ bbappend added a line to `do_install`.
 
 ## Requirements
 
-- Emacs 29.1 or newer (built-in TRAMP container methods, transient, eglot).
+- Emacs 30.1 or newer (built-in TRAMP container methods, transient, eglot).
 - On the remote side: a Yocto build in which the kernel has been built. The
   image commands read packaging data in the colon override syntax
   (`RDEPENDS:pkg`), so they need Yocto 3.4 (honister) or newer.

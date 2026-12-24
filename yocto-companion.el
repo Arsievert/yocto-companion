@@ -5,7 +5,7 @@
 ;; Author: Austin Sievert <Arsievert1@gmail.com>
 ;; URL: https://github.com/Arsievert/yocto-companion
 ;; Version: 0.1
-;; Package-Requires: ((emacs "29.1") (transient "0.4.0"))
+;; Package-Requires: ((emacs "30.1") (transient "0.4.0"))
 ;; Keywords: tools, c
 
 ;; This program is free software: you can redistribute it and/or modify
